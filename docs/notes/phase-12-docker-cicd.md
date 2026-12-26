@@ -149,6 +149,12 @@
 
 ## ⏸ Resume here
 
-Phase 12 is built and waiting for the user's review (so are Phases 10 and 11). PLAN.md items the user may tick: all 5 Phase 12 items, once CI is green.
-**Pending:** the first push and CI run, then the first deployment from GHCR, and the user's two GitHub settings (packages public; CI required for `main`).
+Phase 12 is built and waiting for the user's review (so are Phases 10 and 11). PLAN.md items the user may tick: all 5 Phase 12 items.
+**Done on GitHub:** CI passed on `main` (`8cfc6f9`); all six images are published and public.
+**Pending:**
+- The first deployment of the published images (demo 17). So far only locally built ones were deployed.
+- The user's GitHub ruleset: CI required for `main`.
+- Two Dependabot pull requests. *Java group* (Maven wrapper only): the image build failed once and couldn't be reproduced, so probably a failed download; re-run it. *Docker images* (build on Java 27): suggested to close, we stay on 25 (LTS).
+- Open question to the user: should Dependabot ignore new major Java versions?
+
 **Next:** propose the Phase 13 plan (see `../PLAN.md`) and wait for approval. Copy the approved plan into its notes, as above.

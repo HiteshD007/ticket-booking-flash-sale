@@ -6,7 +6,7 @@
 
 - **Current phase:** 12 built (CI, images, secrets, rolling deployment), waiting for review. The reviews of phases 10 and 11 are open too. Build-first mode since 2026-12-23.
 - **Done:** Phases 1–11 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups). Razorpay is optional and postponed. Tests: messaging 8, main 123, payment 19, notification 3, auth 7, gateway 12.
-- **Next step:** Phase 13 (needs a plan and approval). Build log: `../docs/notes/phase-12-docker-cicd.md`.
+- **Next step:** the open points under "Resume here" in the phase 12 notes, then Phase 13 (needs a plan and approval). Build log: `../docs/notes/phase-12-docker-cicd.md`.
 
 ## Versions
 
