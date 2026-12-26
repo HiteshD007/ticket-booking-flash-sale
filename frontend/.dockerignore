@@ -1,0 +1,14 @@
+# Installed and built inside the image; copying the host's copies would be slow and could break the build.
+node_modules/
+.next/
+out/
+# Not part of the app
+prototype/
+*.md
+.env*.local
+.git*
+Dockerfile
+.dockerignore
+test-results/
+playwright-report/
+*.tsbuildinfo
