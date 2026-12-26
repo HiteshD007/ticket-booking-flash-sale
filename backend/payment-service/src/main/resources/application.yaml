@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: payment-service
+
+  # Own database and login (D-033). Start the infrastructure first: run main-service, or `docker compose up -d`.
+  datasource:
+    url: jdbc:postgresql://localhost:5433/payment
+    username: payment_service
+    password: secret   # dev only
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 2000   # ms; default 30 s, but main-service gives up after 6 s
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8081/.well-known/jwks.json   # public key; fetched on first use, then cached
+          issuer-uri: cricket-auth                                   # must equal the token's `iss`; nothing is fetched from it
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+  rabbitmq:   # same as main-service; the messaging library needs both publisher settings
+    host: localhost
+    port: 5672
+    username: ticketing
+    password: secret   # dev only
+    connection-timeout: 2s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        prefetch: 10
+
+  task:
+    scheduling:
+      pool:
+        size: 3   # the outbox relay mustn't wait for a slow gateway
+
+server:
+  port: 8082
+
+payment:
+  return-url: http://localhost:3000/booking/{bookingId}?returned=1   # only tells the page to look for the result
+  first-check: 1m    # no webhook by then → ask the gateway
+  check-every: 30s
+  gateway:
+    url: http://localhost:9100
+    api-key: dev-api-key                 # dev only
+    webhook-secret: dev-webhook-secret   # dev only
+    webhook-url: http://host.docker.internal:8000/api/v1/webhooks/payment   # the fake runs in Docker and calls the API gateway on this machine
+
+management:
+  health:
+    rabbit:
+      enabled: false   # events wait in the outbox, so a RabbitMQ outage doesn't make this service unhealthy

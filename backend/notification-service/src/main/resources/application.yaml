@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: notification-service
+
+  # Own database and login (D-033). Start the infrastructure first: run main-service, or `docker compose up -d`.
+  datasource:
+    url: jdbc:postgresql://localhost:5433/notification
+    username: notification_service
+    password: secret   # dev only
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 2000   # ms; default 30 s; a message that fails is retried anyway
+
+  rabbitmq:   # same as main-service; the messaging library needs both publisher settings
+    host: localhost
+    port: 5672
+    username: ticketing
+    password: secret   # dev only
+    connection-timeout: 2s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        prefetch: 10
+
+server:
+  port: 8083
+
+management:
+  health:
+    rabbit:
+      enabled: false   # it reconnects by itself; a restart wouldn't help
