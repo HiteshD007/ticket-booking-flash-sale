@@ -1,0 +1,282 @@
+# Postgres with a read replica, Redis, RabbitMQ and a fake payment gateway; with the `app` profile also the services, the frontend and nginx.
+#
+#   Internet → cdn (nginx) → api-gateway → auth-service, main-service → postgres, redis, rabbitmq
+#                                         main-service → payment-service → postgres, rabbitmq
+#                                         rabbitmq → notification-service → postgres
+#   Only the gateway is on both networks, so nothing else can reach the services (D-030).
+#
+#   Infra only (for running the app from IntelliJ / mvn):   docker compose up -d
+#   Full stack in containers → http://localhost:8090:         docker compose --profile app up -d --build
+#   Two backend instances behind nginx:                     add --scale main-service=2
+#
+# Spring Boot's Docker Compose support also runs `docker compose up` on app start (infra only,
+# because main-service is behind the `app` profile). Don't run both at once: they'd share one database and Redis.
+#
+# Versions pinned: `latest` can change under you and break things silently.
+
+name: ticketing   # fixed project name → stable container/volume names, wherever the file is run from
+
+services:
+  postgres:
+    image: postgres:18
+    networks: [backend]
+    labels:
+      org.springframework.boot.ignore: "true"   # several databases in here; each service sets its own URL
+    environment:
+      POSTGRES_DB: ticketing
+      POSTGRES_USER: ticketing
+      POSTGRES_PASSWORD: secret   # dev only
+    ports:
+      - "5433:5432"   # 5433: a native Postgres service already uses 5432 on this machine
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - pgbackups:/backups
+      - ../infra/postgres:/scripts:ro
+    # archive_command: a copy of every finished WAL file, at the latest after a minute → restore to any point in time.
+    # .tmp + mv: a half-written file never counts. summarize_wal: needed for incremental backups.
+    # max_slot_wal_keep_size: a replica that stays away must not fill the disk; past 1 GB it has to be copied anew.
+    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_timeout=60s",
+              "-c", "archive_command=gzip -c %p > /backups/wal/%f.tmp && mv /backups/wal/%f.tmp /backups/wal/%f.gz",
+              "-c", "summarize_wal=on", "-c", "max_slot_wal_keep_size=1GB"]
+    post_start:   # creates the other databases and the logins, also on an existing volume
+      - command: ["sh", "/scripts/init-databases.sh"]
+    healthcheck:   # lets main-service wait until Postgres accepts connections, not just until the container starts
+      test: ["CMD-SHELL", "psql -U auth_service -d auth -c 'SELECT 1' && psql -U main_service -d ticketing -c 'SELECT 1' && psql -U payment_service -d payment -c 'SELECT 1' && psql -U notification_service -d notification -c 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Read-only live copy of the whole server (D-052). Nothing depends on it: without it, main-service reads from the primary.
+  postgres-replica:
+    image: postgres:18
+    networks: [backend]
+    labels:
+      org.springframework.boot.ignore: "true"
+    entrypoint: ["sh", "/scripts/replica.sh"]
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgreplicadata:/var/lib/postgresql
+      - ../infra/postgres:/scripts:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "ticketing"]
+      interval: 5s
+      timeout: 3s
+      start_period: 120s   # the first start copies the primary
+      retries: 10
+
+  redis:
+    image: redis:8
+    networks: [backend]
+    # AOF everysec: a crash loses at most ~1 s of holds (D-006).
+    # noeviction: when memory is full, writes fail (checkout → 503) instead of Redis silently deleting live holds.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec",
+              "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6380:6379"   # 6380: a native redis-server already uses 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.3-management   # -management: web UI on http://localhost:15672 (ticketing / secret)
+    hostname: rabbitmq   # the data folder is named after the host; a random one would look like an empty broker after a recreate
+    networks: [backend]
+    environment:
+      RABBITMQ_DEFAULT_USER: ticketing
+      RABBITMQ_DEFAULT_PASS: secret   # dev only
+    ports:
+      - "5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      start_period: 20s
+      retries: 10
+
+  # Plays an outside company (D-039), so it's on neither of our networks: we call it, and it calls us, through the
+  # host's ports, like over the internet. Its pay page: the checkoutUrl from POST /bookings/{id}/payments.
+  fake-gateway:
+    image: node:24-alpine
+    networks: [outside]
+    command: ["node", "/app/server.mjs"]
+    environment:
+      DATA: /data/orders.json
+    ports:
+      - "9100:9100"
+    volumes:
+      - ../infra/fake-gateway:/app:ro
+      - fakegatewaydata:/data
+    extra_hosts: ["host.docker.internal:host-gateway"]   # built into Docker Desktop; Linux needs this line
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9100/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  payment-service:
+    profiles: ["app"]
+    networks: [backend]
+    build: { context: ., dockerfile: payment-service/Dockerfile }
+    image: ticketing/payment-service:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+      PAYMENT_GATEWAY_URL: http://host.docker.internal:9100
+      PAYMENT_GATEWAY_WEBHOOK_URL: http://host.docker.internal:8090/api/v1/webhooks/payment   # through nginx, like any outsider
+      PAYMENT_RETURN_URL: http://localhost:8090/booking/{bookingId}?returned=1
+      RESILIENCE_CIRCUIT_BREAKERS: ${BREAKERS:-true}   # BREAKERS=false: only to compare, see scripts/resilience-demo.mjs
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+
+  notification-service:
+    profiles: ["app"]
+    networks: [backend]
+    build: { context: ., dockerfile: notification-service/Dockerfile }
+    image: ticketing/notification-service:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
+      SPRING_RABBITMQ_HOST: rabbitmq
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+
+  main-service:
+    profiles: ["app"]   # not started by plain `docker compose up`, nor by Spring Boot's compose support
+    networks: [backend]   # no `ports`: only reachable through the gateway
+    build: { context: ., dockerfile: main-service/Dockerfile }
+    image: ticketing/main-service:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Inside the compose network, services reach each other by service name on the container port.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
+      SPRING_DATASOURCE_USERNAME: main_service
+      SPRING_DATASOURCE_PASSWORD: secret
+      REPLICA_URL: jdbc:postgresql://postgres-replica:5432/ticketing?connectTimeout=2&socketTimeout=5
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SERVICES_PAYMENT: http://payment-service:8082
+      SPRING_RABBITMQ_HOST: rabbitmq   # not in depends_on: the app starts and runs without it
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+      RESILIENCE_CIRCUIT_BREAKERS: ${BREAKERS:-true}
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"   # the app is already inside compose
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+
+  auth-service:
+    profiles: ["app"]
+    networks: [backend]
+    build: ./auth-service
+    image: ticketing/auth-service:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      # DEV ONLY: tests and demo scripts log in as many users, over plain http.
+      AUTH_OTP_FIXED_CODE: "000000"
+      AUTH_OTP_RESEND_DELAY: 0s
+      AUTH_OTP_MAX_PER_HOUR: 100000
+      AUTH_COOKIE_SECURE: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+
+  api-gateway:
+    profiles: ["app"]
+    networks: [edge, backend]   # the only bridge between the two
+    build: ./api-gateway
+    image: ticketing/api-gateway:dev
+    environment:
+      SERVICES_AUTH: http://auth-service:8081
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      # DEV ONLY: Docker Desktop shows every visitor under one address, and the demos play thousands of them.
+      # The limits per USER stay as they are.
+      RATE_LIMIT_LOGIN_PER_SECOND: 1000
+      RATE_LIMIT_LOGIN_BURST: 5000
+      RATE_LIMIT_ANONYMOUS_PER_SECOND: 2000
+      RATE_LIMIT_ANONYMOUS_BURST: 10000
+      SERVICES_PAYMENT: http://payment-service:8082
+      SERVICES_MAIN: http://main-service:8080   # with --scale, this name resolves to every instance
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
+
+  frontend:
+    profiles: ["app"]
+    networks: [edge]
+    build: ../frontend
+    image: ticketing/frontend:dev
+    environment:
+      API_INTERNAL_URL: http://api-gateway:8000   # server-side fetches; the browser uses /api through nginx
+    # No host port: everything goes through nginx, like in production.
+
+  cdn:
+    profiles: ["app"]
+    networks: [edge]
+    image: nginx:1.29-alpine
+    depends_on:   # nginx refuses to start if it can't resolve an upstream's name
+      api-gateway:
+        condition: service_healthy
+      main-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    volumes:
+      - ../infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8090:80"
+
+networks:
+  edge:
+  backend:
+  outside:
+
+volumes:
+  pgdata:
+  pgreplicadata:
+  pgbackups:
+  rabbitdata:
+  fakegatewaydata:

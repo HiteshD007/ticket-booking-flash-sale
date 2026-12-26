@@ -1,0 +1,4 @@
+# Context = backend/, because main-service and payment-service also need messaging/.
+**
+!*/pom.xml
+!*/src
