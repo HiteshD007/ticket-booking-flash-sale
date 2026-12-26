@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: auth-service
+
+  # Own database and login (D-033). Start Postgres and Redis first: run main-service, or `docker compose up -d`.
+  datasource:
+    url: jdbc:postgresql://localhost:5433/auth
+    username: auth_service
+    password: secret   # dev only
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 2000   # ms; default 30 s, but the API gateway gives up after 10 s
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      timeout: 1s
+      connect-timeout: 1s
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed   # seed = dev users; leave out in prod
+
+server:
+  port: 8081
+
+auth:
+  issuer: cricket-auth
+  access-token-ttl: 15m    # how long a copied token still works after logout (D-029)
+  refresh-token-ttl: 30d   # since the last use
+  cookie-secure: true      # browsers accept Secure cookies on http://localhost too
+  private-key: ""          # PKCS#8 PEM. Empty = a new key per start: dev only, and only with one instance
+  otp:
+    ttl: 5m
+    max-attempts: 5
+    resend-delay: 30s
+    max-per-hour: 5        # per phone: caps SMS cost and guessing
+    fixed-code: ""         # DEV ONLY: always this code, for tests and demo scripts

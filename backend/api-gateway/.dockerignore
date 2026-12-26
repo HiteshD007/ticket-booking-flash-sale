@@ -1,0 +1,9 @@
+# Keep the build context small and the layer cache stable: only pom.xml and src/ are needed.
+target/
+.mvn/
+mvnw
+mvnw.cmd
+*.iml
+.idea/
+.git*
+compose.yaml

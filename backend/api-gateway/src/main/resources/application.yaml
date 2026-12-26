@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: api-gateway
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${services.auth}/.well-known/jwks.json   # public key; fetched on first use, then cached
+          issuer-uri: cricket-auth                              # must equal the token's `iss`; nothing is fetched from it
+
+  data:
+    redis:   # only for rate limits; with Redis down, requests pass unchecked
+      host: localhost
+      port: 6380
+      timeout: 250ms
+      connect-timeout: 250ms
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 1000   # ms; a dead instance costs 1 s, then the next address is tried
+            response-timeout: 10s
+          websocket:
+            # Same origin is always allowed. This is `npm run dev`, whose proxy replaces the Host header.
+            allowed-origins: http://localhost:3000
+          routes:   # first match wins
+            - id: auth
+              uri: ${services.auth}
+              predicates: [ "Path=/api/v1/auth/**" ]
+            - id: payment   # not /internal: that part is only for main-service
+              uri: ${services.payment}
+              predicates: [ "Path=/api/v1/payments,/api/v1/webhooks/payment" ]
+            - id: main   # also the seat-updates WebSocket: the gateway switches to ws:// by itself
+              uri: ${services.main}
+              predicates: [ "Path=/api/v1/**" ]
+
+server:
+  port: 8000
+
+rate-limit:   # a bucket holds `burst` tokens and gets `per-second` new ones; a request takes `cost`
+  login:     { per-second: 1, burst: 30, cost: 1 }     # per IP
+  checkout:  { per-second: 1, burst: 10, cost: 2 }     # per user: 5 at once, then one every 2 s
+  user:      { per-second: 20, burst: 40, cost: 1 }    # per user
+  anonymous: { per-second: 50, burst: 200, cost: 1 }   # per IP
+
+logging:
+  level:
+    org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter: "off"   # a stack trace per request while Redis is down
+
+management:
+  health:
+    redis:
+      enabled: false   # the gateway works without it
+
+# Service discovery = names (D-032): localhost in the IDE, service names in Compose and Kubernetes.
+services:
+  auth: http://localhost:8081
+  main: http://localhost:8080
+  payment: http://localhost:8082
