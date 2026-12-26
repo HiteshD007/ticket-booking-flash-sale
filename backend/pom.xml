@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Aggregator only: lists the services and the shared library so IntelliJ / `mvn` see them all from backend/.
+     Each service keeps its own Spring Boot parent. New services get added to <modules>. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<groupId>com.cricket</groupId>
+	<artifactId>backend</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<packaging>pom</packaging>
+
+	<modules>
+		<module>messaging</module>
+		<module>main-service</module>
+		<module>payment-service</module>
+		<module>notification-service</module>
+		<module>auth-service</module>
+		<module>api-gateway</module>
+	</modules>
+</project>
