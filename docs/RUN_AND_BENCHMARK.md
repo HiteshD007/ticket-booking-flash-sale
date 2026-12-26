@@ -24,6 +24,7 @@ How to run the project, prove that it works, and show it to someone. Every demo 
 | 14 | [Restore drill](#demo-14-restore-deleted-bookings) | backups, point-in-time recovery | 20 s |
 | 15 | [Partitioning](#demo-15-partitioning) | when partitions help and when they hurt | 1 min |
 | 16 | [Pool sizes](#demo-16-how-many-database-connections) | connection pool tuning | 10 min |
+| 17 | [Deploy under load](#demo-17-deploy-under-load) | CI/CD, canary, rollback, secrets | 8 min |
 
 **Short on time?** Show 1, 2 and 7 (about 3 minutes); add 9 if security comes up.
 
@@ -55,6 +56,8 @@ How to run the project, prove that it works, and show it to someone. Every demo 
 **Logging in:** any phone number works, and in this setup the code is always **`000000`** (dev only). Seed users: `9000000002` (user), `9000000001` (admin).
 
 **Stop:** `docker compose --profile app down`. Your data is kept. **Don't add `-v`: it deletes the database.**
+
+**Start without rebuilding** (e.g. after Demo 17): leave out `--build`.
 
 ### For development
 
@@ -504,19 +507,57 @@ Close other programs first; the numbers depend on the laptop. The script removes
 
 **Say:** "More connections don't mean more speed: beyond 20 they only wait for each other. My first run was misleading, because it measured a cold JVM. I noticed because the database was idle while the app used 10 cores."
 
+### Demo 17: deploy under load
+
+**What:** a production-like stack is updated while 12 people browse and book. Then two broken versions are deployed, and both are stopped before they replace the old one. It takes about 8 minutes.
+
+**Needs:** a version published by CI. Its commit id is the long one, from `git rev-parse HEAD` or from the summary page of the CI run.
+
+```powershell
+docker compose --profile app stop          # both stacks use the same ports
+node scripts/deploy.mjs <commit id>        # first time: creates the secrets, downloads the images
+node scripts/deploy-demo.mjs
+```
+
+Open http://localhost:8090. There is no fixed login code here: read it with `docker compose -p ticketing-prod logs auth-service`.
+
+**Should see** (shortened):
+
+```text
+── Deploying a good version of every service
+   main-service: watching … for 20 s with real traffic
+   main-service: … is fine (229 requests, 0 failed)
+   users during "a good version of every service": read 1478 ok · checkout 739 ok · release 738 ok
+── Deploying a version that can't start
+✘ main-service rolled back: it crashes at start. main-service runs demo-good
+── Deploying a version that starts, but can't reach Redis
+✘ main-service rolled back: a simple page takes more than 3 s. main-service runs demo-good
+   users during "…": read 542 ok · checkout 2 504, 269 ok · release 2 504, 267 ok
+```
+
+The few 504s in the last part are the price of testing with real traffic: the canary got some checkouts before it was removed.
+
+**Roll back by hand:** deploy the older commit id. `node scripts/deploy.mjs status` lists the last five. `node scripts/deploy-demo.mjs good 4` repeats only the good deployment, to catch rare failures: 0 of 13,964 requests failed.
+
+**Back to development:** `docker compose -p ticketing-prod stop`, then start the usual way.
+
+**Say:** "A health check only says that the app started. The version without Redis was healthy, and my first canary check even let it through. Now the canary must also answer real pages in time, and I compare its error rate."
+
 ---
 
 ## 3. Automated tests
 
 | What | Folder | Command | Should see |
 | --- | --- | --- | --- |
-| Backend, with real Postgres, Redis and RabbitMQ in containers | `backend/` | `mvn verify` | 8 (messaging) + 121 (main) + 19 (payment) + 3 (notification) + 7 (auth) + 12 (gateway) tests, 0 failures |
+| Backend, with real Postgres, Redis and RabbitMQ in containers | `backend/` | `mvn verify` | 8 (messaging) + 123 (main) + 19 (payment) + 3 (notification) + 7 (auth) + 12 (gateway) tests, 0 failures |
 | Frontend logic | `frontend/` | `npm test` | `25 passed` |
+| Frontend lint | `frontend/` | `npm run lint` | `No fixes applied` |
 | Whole app in a real browser (needs the Docker setup) | `frontend/` | `$env:BASE_URL="http://localhost:8090"; npm run e2e` | `7 passed` |
 
 - **What they're for:** the backend tests include the seat race with each locking strategy; the browser tests cover booking, live updates in two browsers, the fallback to polling, and the waiting room.
 - The browser tests create a new user each time and keep 2 paid seats per run.
 - The counts grow as the project does.
+- GitHub runs all of this for every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 ---
 
@@ -527,9 +568,10 @@ Close other programs first; the numbers depend on the laptop. The script removes
 | `checkout: 422`, or Demo 3 fails with 422 | The test user probably already has 6 seats for this match. Release the ones on hold in "My bookings"; paid seats can't be released yet. |
 | Demo 2 shows 50 × 409 | Someone already holds that seat. Use another number, e.g. `501`. |
 | `network ticketing_edge not found` | The Docker setup isn't running. See section 1. |
-| 502 for everything | nginx looks up the gateway's address only at start. If you recreated the gateway: `docker compose --profile app restart cdn`. |
+| 502 for everything | The gateway is down or still starting: `docker compose --profile app ps`. A recreated container is found by itself within 5 s. |
 | `login: 401` from a script | The fixed code isn't on. Use the Docker setup, or set `AUTH_OTP_FIXED_CODE=000000` for `AuthApplication`. |
 | 401 in Demo 7 or 9 where you expect 200 or 403 | `$login` is older than 15 minutes. Run the first lines of Demo 3 again. |
+| `the development stack is running` | Both stacks use the same ports. `docker compose --profile app stop`, then deploy. The other way round: `docker compose -p ticketing-prod stop`. |
 | Seats update only every ~2 seconds | The live connection is down, so the page is polling. Restart the backend so it runs the current code. |
 | `Read replica not in use` in main-service's log | The replica is down or behind; the app works without it. `docker compose logs postgres-replica` says why. If it says that a WAL segment was removed, or the `pgdata` volume is new, copy it again: `docker compose rm -sf postgres-replica`, `docker volume rm ticketing_pgreplicadata`, `docker compose up -d`. |
 | 503 `DATABASE_BUSY` | No free database connection within 2 seconds, or Postgres is down. |

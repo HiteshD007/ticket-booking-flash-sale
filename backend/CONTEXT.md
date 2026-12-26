@@ -4,9 +4,9 @@
 
 ## Status
 
-- **Current phase:** 11 built (pools, read replica, sales stats, backups), waiting for review. Phase 10's review is open too. Build-first mode since 2026-12-23.
-- **Done:** Phases 1–10 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers). Razorpay is optional and postponed. Tests: messaging 8, main 121, payment 19, notification 3, auth 7, gateway 12.
-- **Next step:** Phase 12 (needs a plan and approval). Build log: `../docs/notes/phase-11-database-scaling.md`.
+- **Current phase:** 12 built (CI, images, secrets, rolling deployment), waiting for review. The reviews of phases 10 and 11 are open too. Build-first mode since 2026-12-23.
+- **Done:** Phases 1–11 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups). Razorpay is optional and postponed. Tests: messaging 8, main 123, payment 19, notification 3, auth 7, gateway 12.
+- **Next step:** Phase 13 (needs a plan and approval). Build log: `../docs/notes/phase-12-docker-cicd.md`.
 
 ## Versions
 
@@ -15,13 +15,14 @@
 
 ## How to run
 
-- Step-by-step guide with 16 demos (expected results, interview lines); update it when behaviour changes: `../docs/RUN_AND_BENCHMARK.md`.
+- Step-by-step guide with 17 demos (expected results, interview lines); update it when behaviour changes: `../docs/RUN_AND_BENCHMARK.md`.
 - Open `backend/` in IntelliJ. The aggregator `pom.xml` imports all services and the `messaging` library.
 - **All five, in this order:** `TicketingApplication` (8080, also starts the infrastructure), `AuthApplication` (8081), `PaymentApplication` (8082), `NotificationApplication` (8083), `GatewayApplication` (8000). The frontend talks only to the gateway.
 - The OTP is printed in auth-service's log. Scripts and browser tests need `AUTH_OTP_FIXED_CODE=000000` (set in Compose).
 - **Crowd, waiting room, bot:** `node scripts/crowd-demo.mjs [people] [places]`, against Compose. Against IntelliJ the login limit (30 at once per IP) stops it and the race demo, unless the gateway runs with `RATE_LIMIT_LOGIN_PER_SECOND=1000` and `RATE_LIMIT_LOGIN_BURST=5000`.
 - **Slow dependencies:** `node scripts/resilience-demo.mjs`, Compose only (it pauses Redis). `BREAKERS=false` for main-service and payment-service turns the breakers off, to compare.
 - **Database:** `replica-demo.mjs`, `restore-drill.mjs`, `partition-lab.mjs`, `pool-bench.mjs` in `scripts/`. Backup: `docker compose exec postgres sh /scripts/backup.sh full|incr`.
+- **Deploy** (production-like, project `ticketing-prod`, same ports as development, so stop that first): `node scripts/deploy.mjs <full commit id>`; an older id rolls back; `status` lists them. Images come from CI (`ghcr.io/hiteshd007/ticket-booking-flash-sale`). Demo: `scripts/deploy-demo.mjs`.
 - **Payment cases:** `node scripts/pay-demo.mjs [case …]` (`SERVER=http://localhost:8000` for IntelliJ).
 - `mvn` inside one service's folder needs the library installed first: `mvn -f messaging install -DskipTests`, again after each change to it. IntelliJ and `mvn` from `backend/` don't.
 - Main-service alone: run `TicketingApplication`, or `mvn spring-boot:run` in `main-service/`. Boot runs `docker compose up` on `backend/compose.yaml` (infra only) and leaves the containers running (`start-only`).
@@ -53,11 +54,13 @@ backend/
 ├── messaging/               shared LIBRARY (D-042): outbox, relay, consumer wrapper. Plumbing only, no events
 ├── payment-service/         com.cricket.payment: PaymentStore (transactions), PaymentService (gateway calls), PaymentCheckJob, gateway/ (GatewayCalls = retry + breaker)
 ├── notification-service/    com.cricket.notification: listeners → NotificationSender (log)
+├── Dockerfile               all Java services (`--build-arg SERVICE=…`): Maven/JDK 25 build → layered jar on JRE 25 alpine, non-root
+├── compose.deploy.yaml      on top of compose.yaml: registry images, secrets, no dev shortcuts
+├── secrets/                 made by scripts/secrets.mjs, ignored by git
 ├── compose.yaml             Postgres + read replica, Redis, RabbitMQ, fake gateway; profile `app` adds the services, frontend, nginx; networks `edge`, `backend`, `outside`; project name `ticketing`
 ├── api-gateway/             routes in application.yaml; SecurityConfig, RateLimitFilter (429), RetryReadsFilter, UpstreamDownHandler (503)
 ├── auth-service/            com.cricket.auth: AuthController, otp/, session/, token/, user/
 └── main-service/
-    ├── Dockerfile           multi-stage: Maven/JDK 25 build → layered jar on JRE 25 alpine, non-root
     ├── compose.yaml         shim that `include`s ../compose.yaml (so Boot finds it from either working dir)
     ├── pom.xml              Spring Boot parent 4.2.1
     └── src/main/
@@ -191,7 +194,12 @@ Package by feature, so a module can become a service later. Base exceptions go i
 - After changing `compose.yaml`, run `docker compose up -d` in `backend/`. `start-only` won't recreate containers that are already running.
 - Compose project is `ticketing` (volume `ticketing_pgdata`). The old root-level volume `ticketbookingflashsale_pgdata` is unused (seed data only) and can be removed.
 - An event no queue wants stays in the outbox and is retried every 5 min. Normal until notification-service has run once.
-- main-service, payment-service and notification-service images build from `backend/` (for `messaging/`), the others from their own folder.
+- All Java images build from `backend/`, in one shared build stage: changing one service recompiles all, but only its own image changes.
+- **Old and new versions run side by side** during a deployment: a migration may only add. Remove or rename a column in a later release, once nothing uses it.
+- main-service drains for 5 s before it stops (`DrainBeforeShutdown`, 0 s outside Docker). Keep the gateway's `max-idle-time` (3 s) below that.
+- The gateway drops connections after 5 s (`max-life-time`); without it, new instances get almost no traffic.
+- A new secret: `scripts/secrets.mjs`, `secrets:` in `compose.deploy.yaml` (target = Spring property name).
+- `/actuator/metrics` is open inside the private network; the gateway doesn't route it.
 - The library doesn't own tables: each service has `outbox` and `processed_events` in its own migrations. Change them everywhere, incl. the library's test `schema.sql`.
 - The Docker build skips tests (Testcontainers needs Docker). Run `mvn verify` before building an image.
 - Inside compose the app reaches `postgres:5432` / `redis:6379` (service names, container ports), not 5433/6380.

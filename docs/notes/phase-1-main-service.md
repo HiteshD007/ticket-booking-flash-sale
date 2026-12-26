@@ -182,7 +182,7 @@ Step 2's `/seat-status` reads Postgres only, so there's no HELD until holds exis
 ### Docker (pulled forward from Phase 12)
 
 **What:** multi-stage builds, layered jars, compose profiles and healthchecks.
-**Where:** `backend/main-service/Dockerfile`, `backend/compose.yaml`, `frontend/Dockerfile`.
+**Where:** `backend/Dockerfile`, `backend/compose.yaml`, `frontend/Dockerfile`.
 **Interview:** why multi-stage (small image, no build tools); layer caching order; `depends_on` + `service_healthy`; container ports vs host ports; Next.js `NEXT_PUBLIC_*` is fixed at build time.
 
 ## Status

@@ -12,7 +12,7 @@ A **learning project** for system design: cricket match ticket booking with flas
 - `docs/DECISIONS.md`: decision log (D-001, D-002, …). Check it before proposing anything that might contradict a past decision.
 - `docs/requirements.md`: final requirements spec (F#, A#, R#).
 - `docs/notes/phase-N-<name>.md`: per phase, a **short build log** (what was built + why) and a **Concepts** section, which is the user's study list for after the project and for interviews. Each entry: **name**, a 1–2 line *what*, **where it's used here** (file/endpoint), and **interview angles** (likely questions, trade-offs). Add an entry whenever code uses a concept worth knowing. Answer the user's "explain now" questions briefly and record them as entries too. Phase 0 and the start of Phase 1 hold full teaching notes.
-- Root (VS Code): cross-cutting work such as CI/CD, K8s and API contracts. Backend Docker Compose lives in `backend/compose.yaml`; each app has its own `Dockerfile`.
+- Root (VS Code): cross-cutting work such as CI/CD, K8s and API contracts. Backend Docker Compose lives in `backend/compose.yaml`; the Java services share `backend/Dockerfile`, the frontend has its own. CI: `.github/workflows/ci.yml`.
 
 ## How to work with this user (must follow)
 

@@ -170,7 +170,4 @@ We'd pick `match_id`, because checkout must be correct, plus a copy of the booki
 **Where:** `pool-bench.mjs`; the first problem above.
 **Interview:** warm up, change one thing at a time, and check which part is really busy before believing a number. It also matters in production: a new instance shouldn't get full traffic at once.
 
-## ⏸ Resume here
-
-Phase 11 is built and waiting for the user's review (so is Phase 10). PLAN.md items the user may tick: all 5 Phase 11 items.
-**Next:** propose the Phase 12 plan (see `../PLAN.md`) and wait for approval. Copy the approved plan into its notes, as above.
+**Review:** still open. PLAN.md items the user may tick: all 5 Phase 11 items. Work goes on in [phase 12](phase-12-docker-cicd.md).
