@@ -6,7 +6,7 @@
 #   Why: a much smaller image, and no compiler or build tools in production.
 
 # ── 1. Build ─────────────────────────────────────────────────────────────────
-FROM maven:3.9-eclipse-temurin-25 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /app
 COPY . .
 # Builds every service at once, on purpose: this stage doesn't depend on SERVICE, so building five images runs it once.
