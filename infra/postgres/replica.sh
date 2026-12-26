@@ -3,7 +3,8 @@
 set -eu
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
   rm -rf "$PGDATA.new" && mkdir -p "$PGDATA.new" && chown -R postgres:postgres /var/lib/postgresql
-  export PGPASSWORD=secret
+  PGPASSWORD=$(cat /run/secrets/db-replicator 2> /dev/null || echo secret)   # a file when deployed
+  export PGPASSWORD
   # -R writes standby.signal and the connection to the primary. -C -S creates a slot: the primary keeps the WAL we still need.
   # An old slot goes first: it may be unusable (more than 1 GB behind).
   # Fails until the primary has the login (init-databases.sh). Into .new first: a half copy must not look finished.

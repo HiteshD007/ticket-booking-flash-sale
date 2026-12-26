@@ -7,7 +7,9 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
-const { PORT = "9100", PUBLIC_URL = "http://localhost:9100", API_KEY = "dev-api-key", WEBHOOK_SECRET = "dev-webhook-secret", DATA = "orders.json" } = process.env;
+const { PORT = "9100", PUBLIC_URL = "http://localhost:9100", DATA = "orders.json" } = process.env;
+const secret = (file, dev) => (file ? readFileSync(file, "utf8").trim() : dev);   // files when deployed (compose.deploy.yaml)
+const API_KEY = secret(process.env.API_KEY_FILE, "dev-api-key"), WEBHOOK_SECRET = secret(process.env.WEBHOOK_SECRET_FILE, "dev-webhook-secret");
 const LATE_MS = Number(process.env.LATE_MS ?? 20_000);
 const SLOW_MS = 10_000;   // longer than any caller waits
 let mode = "normal";

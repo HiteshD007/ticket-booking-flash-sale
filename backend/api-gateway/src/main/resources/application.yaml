@@ -23,6 +23,9 @@ spring:
           httpclient:
             connect-timeout: 1000   # ms; a dead instance costs 1 s, then the next address is tried
             response-timeout: 10s
+            pool:
+              max-life-time: 5s   # or it keeps using its open connections, and a new instance gets almost no requests
+              max-idle-time: 3s   # shorter than main-service's 5 s drain: no request goes out on a connection that's about to close
           websocket:
             # Same origin is always allowed. This is `npm run dev`, whose proxy replaces the Host header.
             allowed-origins: http://localhost:3000

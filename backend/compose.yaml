@@ -8,6 +8,7 @@
 #   Infra only (for running the app from IntelliJ / mvn):   docker compose up -d
 #   Full stack in containers → http://localhost:8090:         docker compose --profile app up -d --build
 #   Two backend instances behind nginx:                     add --scale main-service=2
+#   REGISTRY and TAG pick other images (CI, compose.deploy.yaml); without them: ticketing/<service>:dev, built here.
 #
 # Spring Boot's Docker Compose support also runs `docker compose up` on app start (infra only,
 # because main-service is behind the `app` profile). Don't run both at once: they'd share one database and Redis.
@@ -122,8 +123,8 @@ services:
   payment-service:
     profiles: ["app"]
     networks: [backend]
-    build: { context: ., dockerfile: payment-service/Dockerfile }
-    image: ticketing/payment-service:dev
+    build: { context: ., args: { SERVICE: payment-service } }
+    image: ${REGISTRY:-ticketing}/payment-service:${TAG:-dev}
     depends_on:
       postgres:
         condition: service_healthy
@@ -146,8 +147,8 @@ services:
   notification-service:
     profiles: ["app"]
     networks: [backend]
-    build: { context: ., dockerfile: notification-service/Dockerfile }
-    image: ticketing/notification-service:dev
+    build: { context: ., args: { SERVICE: notification-service } }
+    image: ${REGISTRY:-ticketing}/notification-service:${TAG:-dev}
     depends_on:
       postgres:
         condition: service_healthy
@@ -164,8 +165,9 @@ services:
   main-service:
     profiles: ["app"]   # not started by plain `docker compose up`, nor by Spring Boot's compose support
     networks: [backend]   # no `ports`: only reachable through the gateway
-    build: { context: ., dockerfile: main-service/Dockerfile }
-    image: ticketing/main-service:dev
+    stop_grace_period: 40s   # default 10 s: too short to drain (SHUTDOWN_DRAIN) and finish running requests
+    build: { context: ., args: { SERVICE: main-service } }
+    image: ${REGISTRY:-ticketing}/main-service:${TAG:-dev}
     depends_on:
       postgres:
         condition: service_healthy
@@ -181,6 +183,7 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SERVICES_PAYMENT: http://payment-service:8082
+      SHUTDOWN_DRAIN: 5s
       SPRING_RABBITMQ_HOST: rabbitmq   # not in depends_on: the app starts and runs without it
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
       RESILIENCE_CIRCUIT_BREAKERS: ${BREAKERS:-true}
@@ -195,8 +198,8 @@ services:
   auth-service:
     profiles: ["app"]
     networks: [backend]
-    build: ./auth-service
-    image: ticketing/auth-service:dev
+    build: { context: ., args: { SERVICE: auth-service } }
+    image: ${REGISTRY:-ticketing}/auth-service:${TAG:-dev}
     depends_on:
       postgres:
         condition: service_healthy
@@ -221,8 +224,8 @@ services:
   api-gateway:
     profiles: ["app"]
     networks: [edge, backend]   # the only bridge between the two
-    build: ./api-gateway
-    image: ticketing/api-gateway:dev
+    build: { context: ., args: { SERVICE: api-gateway } }
+    image: ${REGISTRY:-ticketing}/api-gateway:${TAG:-dev}
     environment:
       SERVICES_AUTH: http://auth-service:8081
       SPRING_DATA_REDIS_HOST: redis
@@ -246,16 +249,22 @@ services:
     profiles: ["app"]
     networks: [edge]
     build: ../frontend
-    image: ticketing/frontend:dev
+    image: ${REGISTRY:-ticketing}/frontend:${TAG:-dev}
     environment:
       API_INTERNAL_URL: http://api-gateway:8000   # server-side fetches; the browser uses /api through nginx
     # No host port: everything goes through nginx, like in production.
+    healthcheck:   # /login needs no backend
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 5
 
   cdn:
     profiles: ["app"]
     networks: [edge]
     image: nginx:1.29-alpine
-    depends_on:   # nginx refuses to start if it can't resolve an upstream's name
+    depends_on:   # start when there's something to show
       api-gateway:
         condition: service_healthy
       main-service:
@@ -263,7 +272,7 @@ services:
       auth-service:
         condition: service_healthy
       frontend:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - ../infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:

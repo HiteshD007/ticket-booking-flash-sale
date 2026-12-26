@@ -1,0 +1,123 @@
+# Production-like stack, on top of compose.yaml: images from the registry, real secrets, no developer shortcuts.
+# Own project name, so its containers and volumes are separate from the development ones.
+# Not by hand: node scripts/deploy.mjs <commit id>   (creates the secrets, checks the new version, rolls back)
+#
+# Secrets are files (D-059). Spring reads /run/secrets as properties: the file name is the property name.
+# A real production would also leave out db/seed (spring.flyway.locations); here it's the demo match.
+
+name: ticketing-prod
+
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: !reset null
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-admin
+    secrets: [db-admin, db-main, db-auth, db-payment, db-notification, db-replicator]
+
+  postgres-replica:
+    ports: !reset []
+    secrets: [db-replicator]
+
+  redis:
+    ports: !reset []
+    # The password goes into a config file: as an argument, everyone could see it in the process list.
+    command: !override
+      - sh
+      - -c
+      - >-
+        umask 077 && echo "requirepass $$(cat /run/secrets/redis)" > /tmp/redis.conf && chown redis /tmp/redis.conf &&
+        exec docker-entrypoint.sh redis-server /tmp/redis.conf --appendonly yes --appendfsync everysec
+        --maxmemory 256mb --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis) redis-cli ping | grep -q PONG"]
+    secrets: [redis]
+
+  rabbitmq:
+    ports: !reset []
+    environment: !reset null
+    secrets:
+      - source: rabbitmq-conf
+        target: /etc/rabbitmq/conf.d/20-login.conf   # RabbitMQ has no *_FILE variables
+
+  fake-gateway:   # still our "outside company", with the keys we agreed on
+    environment:
+      API_KEY_FILE: /run/secrets/payment-api-key
+      WEBHOOK_SECRET_FILE: /run/secrets/payment-webhook
+    secrets: [payment-api-key, payment-webhook]
+
+  main-service:
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_DATASOURCE_PASSWORD: !reset null
+    secrets:
+      - { source: db-main, target: spring.datasource.password }
+      - { source: redis, target: spring.data.redis.password }
+      - { source: rabbitmq, target: spring.rabbitmq.password }
+
+  payment-service:
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    secrets:
+      - { source: db-payment, target: spring.datasource.password }
+      - { source: rabbitmq, target: spring.rabbitmq.password }
+      - { source: payment-api-key, target: payment.gateway.api-key }
+      - { source: payment-webhook, target: payment.gateway.webhook-secret }
+
+  notification-service:
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    secrets:
+      - { source: db-notification, target: spring.datasource.password }
+      - { source: rabbitmq, target: spring.rabbitmq.password }
+
+  auth-service:
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      # No fixed code, normal limits, Secure cookie: the defaults from application.yaml
+      AUTH_OTP_FIXED_CODE: !reset null
+      AUTH_OTP_RESEND_DELAY: !reset null
+      AUTH_OTP_MAX_PER_HOUR: !reset null
+      AUTH_COOKIE_SECURE: !reset null
+    secrets:
+      - { source: db-auth, target: spring.datasource.password }
+      - { source: redis, target: spring.data.redis.password }
+      - { source: jwt-key, target: auth.private-key }
+
+  api-gateway:
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      RATE_LIMIT_LOGIN_PER_SECOND: !reset null
+      RATE_LIMIT_LOGIN_BURST: !reset null
+      RATE_LIMIT_ANONYMOUS_PER_SECOND: !reset null
+      RATE_LIMIT_ANONYMOUS_BURST: !reset null
+    secrets:
+      - { source: redis, target: spring.data.redis.password }
+
+  frontend:
+    build: !reset null
+    restart: unless-stopped
+
+secrets:
+  db-admin: { file: secrets/db-admin }
+  db-main: { file: secrets/db-main }
+  db-auth: { file: secrets/db-auth }
+  db-payment: { file: secrets/db-payment }
+  db-notification: { file: secrets/db-notification }
+  db-replicator: { file: secrets/db-replicator }
+  redis: { file: secrets/redis }
+  rabbitmq: { file: secrets/rabbitmq }
+  rabbitmq-conf: { file: secrets/rabbitmq.conf }
+  payment-api-key: { file: secrets/payment-api-key }
+  payment-webhook: { file: secrets/payment-webhook }
+  jwt-key: { file: secrets/jwt-key.pem }

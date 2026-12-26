@@ -59,6 +59,9 @@ spring:
       simple:
         prefetch: 10   # default 250: one instance would grab the whole queue while the other sits idle
 
+  lifecycle:
+    timeout-per-shutdown-phase: 20s   # for running requests to finish
+
   task:
     scheduling:
       pool:
@@ -104,7 +107,14 @@ messaging:
   retry-delay: 5s      # changing it needs the .retry queues deleted first: RabbitMQ refuses a changed queue
   max-attempts: 24     # about 2 minutes, then the dead-letter queue
 
+shutdown:
+  drain: 0s   # Compose: 5s, see DrainBeforeShutdown
+
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics   # metrics: the deploy script checks a new instance's error rate. Private network only
   health:
     redis:
       enabled: false   # browsing works without it, so an instance without Redis must stay in service

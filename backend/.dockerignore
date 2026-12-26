@@ -1,4 +1,5 @@
-# Context = backend/, because main-service and payment-service also need messaging/.
+# Only what the build needs; everything else (target/, scripts, secrets) stays out.
 **
+!pom.xml
 !*/pom.xml
 !*/src

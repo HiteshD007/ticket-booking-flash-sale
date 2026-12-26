@@ -4,9 +4,19 @@
 set -eu
 until pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER"; do sleep 0.5; done   # over TCP: the image's temporary setup server has none
 
-psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
-SELECT format('CREATE ROLE %I LOGIN PASSWORD ''secret''', r) FROM unnest(ARRAY['main_service', 'auth_service', 'payment_service', 'notification_service']) r
+# Deployed: a mounted file per login (compose.deploy.yaml). Development: `secret`.
+password() { cat "/run/secrets/db-$1" 2> /dev/null || echo secret; }
+
+psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v main="$(password main)" -v auth="$(password auth)" \
+  -v payment="$(password payment)" -v notification="$(password notification)" -v replicator="$(password replicator)" <<'SQL'
+SELECT format('CREATE ROLE %I LOGIN', r) FROM unnest(ARRAY['main_service', 'auth_service', 'payment_service', 'notification_service']) r
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r) \gexec
+-- Every time: a changed password file counts after a restart.
+SET log_min_error_statement = panic;   -- keep passwords out of the log
+ALTER ROLE main_service PASSWORD :'main';
+ALTER ROLE auth_service PASSWORD :'auth';
+ALTER ROLE payment_service PASSWORD :'payment';
+ALTER ROLE notification_service PASSWORD :'notification';
 SELECT 'CREATE DATABASE auth OWNER auth_service' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'auth') \gexec
 SELECT 'CREATE DATABASE payment OWNER payment_service' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'payment') \gexec
 SELECT 'CREATE DATABASE notification OWNER notification_service' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'notification') \gexec
@@ -21,7 +31,8 @@ WHERE schemaname = 'public' AND tableowner <> 'main_service' \gexec
 REVOKE CONNECT ON DATABASE ticketing, auth, payment, notification FROM PUBLIC;
 
 -- For the read replica (D-052), see replica.sh.
-SELECT 'CREATE ROLE replicator REPLICATION LOGIN PASSWORD ''secret''' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'replicator') \gexec
+SELECT 'CREATE ROLE replicator REPLICATION LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'replicator') \gexec
+ALTER ROLE replicator PASSWORD :'replicator';
 SQL
 
 # The image's rules allow remote logins to databases, but not replication.
