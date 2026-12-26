@@ -23,7 +23,7 @@ const listeners = new Set<() => void>();
 
 function set(next: Session) {
   session = next;
-  listeners.forEach((l) => l());
+  for (const l of listeners) l();
 }
 
 function accept(r: LoginResponse): string {

@@ -1,0 +1,133 @@
+name: CI
+
+# Every pull request, and every push to main. On main the images are published too, under the commit's id (D-056).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same pull request makes the older run pointless. On main every commit gets its images.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read   # least privilege; the images job asks for more itself
+
+# Actions are pinned to a commit and tools to a digest: a tag can be moved to malicious code later, these can't.
+# Dependabot updates the actions; the tools are updated by hand.
+env:
+  GITLEAKS: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f   # v8.30.1
+  ACTIONLINT: rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667   # 1.7.12
+  SHELLCHECK: koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149   # v0.12.0
+  GRYPE: anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77   # v0.124.0
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the whole history: a secret that was committed and removed again is still public
+          persist-credentials: false
+      - name: Leaked secrets
+        run: docker run --rm -v "$PWD:/repo" "$GITLEAKS" git /repo --no-banner --redact
+      - name: Workflows
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$ACTIONLINT" -color
+      - name: Shell scripts
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$SHELLCHECK" --severity=warning infra/postgres/*.sh backend/scripts/*.sh
+      - name: Compose files
+        working-directory: backend
+        run: |
+          docker compose --profile app config -q
+          node scripts/secrets.mjs
+          TAG=check docker compose -f compose.yaml -f compose.deploy.yaml --profile app config -q
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 25, cache: maven }
+      - name: Tests (Postgres, Redis and RabbitMQ in containers)
+        working-directory: backend
+        run: mvn -B --no-transfer-progress verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: backend-test-reports, path: backend/*/target/surefire-reports, retention-days: 7 }
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # `next build` runs in the image build below.
+
+  # Build once: the images that pass the browser tests are the ones that get published (D-056). One job, so they never
+  # leave this machine in between.
+  images:
+    needs: [checks, backend, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write   # GitHub makes this read-only for pull requests from forks
+    env:
+      REGISTRY: ghcr.io/hiteshd007/ticket-booking-flash-sale
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+
+      - name: Build
+        working-directory: backend
+        run: docker compose --profile app build
+      - name: Known vulnerabilities (critical, with a fix available)
+        run: |
+          for service in main-service payment-service notification-service auth-service api-gateway frontend; do
+            echo "::group::$service"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v grype-db:/db -e GRYPE_DB_CACHE_DIR=/db \
+              "$GRYPE" "docker:$REGISTRY/$service:$TAG" --only-fixed --fail-on critical --quiet
+            echo "::endgroup::"
+          done
+
+      - name: Start everything
+        working-directory: backend
+        run: docker compose --profile app up -d --wait --wait-timeout 300 --scale main-service=2
+      - name: Browser tests
+        working-directory: frontend
+        env: { BASE_URL: "http://localhost:8090" }
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: What went wrong
+        if: failure()
+        working-directory: backend
+        run: docker compose --profile app ps -a && docker compose --profile app logs --tail 100
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: browser-test-results, path: frontend/test-results, retention-days: 7, if-no-files-found: ignore }
+
+      - name: Publish
+        if: github.event_name == 'push'
+        env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}" }   # made for this run by GitHub; nothing to store
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in main-service payment-service notification-service auth-service api-gateway frontend; do
+            docker push --quiet "$REGISTRY/$service:$TAG"
+          done
+          echo "Deploy with: \`node scripts/deploy.mjs $TAG\`" >> "$GITHUB_STEP_SUMMARY"

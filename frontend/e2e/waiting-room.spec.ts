@@ -13,6 +13,12 @@ async function login(ctx: APIRequestContext, phone = newPhone()) {
 
 let api: APIRequestContext, admin: { Authorization: string };
 const room = `/api/v1/admin/matches/${MATCH}/waiting-room`;
+/** "No waiting room" may be cached for 2 s by each instance plus 2 s by nginx, and an earlier test may have asked for it. */
+async function openRoom(opensInMs: number) {
+  const res = await api.put(room, { headers: admin, data: { opensAt: new Date(Date.now() + opensInMs).toISOString(), maxActive: 1 } });
+  expect(res.status()).toBe(200);
+  await new Promise((r) => setTimeout(r, 4_500));
+}
 test.beforeAll(async ({ baseURL }) => {
   api = await request.newContext({ baseURL });
   admin = await login(api, ADMIN);
@@ -22,7 +28,7 @@ test.afterEach(async () => { await api.delete(room, { headers: admin }); });
 test("wait in line, get in when someone finishes, check out", async ({ page }) => {
   // One place, and somebody has it.
   const first = await login(api);
-  expect((await api.put(room, { headers: admin, data: { opensAt: new Date(Date.now() - 1000).toISOString(), maxActive: 1 } })).status()).toBe(200);
+  await openRoom(-1000);
   await expect(async () => {
     expect((await (await api.post(`/api/v1/waiting-rooms/${MATCH}/join`, { headers: first })).json()).state).toBe("ADMITTED");
   }).toPass();
@@ -62,7 +68,7 @@ test("wait in line, get in when someone finishes, check out", async ({ page }) =
 });
 
 test("before it opens: a countdown and no position", async ({ page }) => {
-  await api.put(room, { headers: admin, data: { opensAt: new Date(Date.now() + 600_000).toISOString(), maxActive: 1 } });
+  await openRoom(600_000);
   await login(page.request);
   await page.addInitScript(() => localStorage.setItem("signed-in", "1"));
   await page.goto(`/match/${MATCH}`);

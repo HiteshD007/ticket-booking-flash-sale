@@ -4,20 +4,20 @@
 
 ## Status
 
-- **Current phase:** 11 built (backend only, nothing changed here), waiting for review.
+- **Current phase:** 12 built (here: Biome lint, image without npm, health check), waiting for review.
 - Build logs and concepts: `../docs/notes/phase-5-frontend.md`, `phase-6-realtime.md`, `phase-7-microservices.md`, `phase-8-queues-payments.md`, `phase-9-rate-limiting-waiting-room.md`.
 - `prototype/seat-map.html` is the old throwaway mock; nothing uses it.
 
 ## Versions
 
-- Node 26 locally, 24 in Docker · Next.js 16 · React 19 · TypeScript 7 · npm · Tailwind 4 · shadcn/ui (Base UI) · TanStack Query 5 · Vitest · Playwright
+- Node 26 locally, 24 in Docker · Next.js 16 · React 19 · TypeScript 7 · npm · Tailwind 4 · shadcn/ui (Base UI) · TanStack Query 5 · Biome 2 · Vitest · Playwright
 
 ## How to run
 
 - **Dev:** all backend services (see `../backend/CONTEXT.md`), then `npm run dev` → http://localhost:3000. Next forwards `/api` to `API_INTERNAL_URL` (default: the gateway, `http://localhost:8000`).
 - **Paying** opens the fake gateway (http://localhost:9100, starts with the infrastructure). The login code is in auth-service's log; in Compose it's always `000000`.
 - **Everything in Docker, with the nginx CDN:** `docker compose --profile app up -d --build` in `backend/` → http://localhost:8090.
-- `npm run typecheck` · `npm test` (unit) · `npm run e2e` (needs a running stack; `BASE_URL=http://localhost:8090` to go through nginx).
+- `npm run lint` (Biome, lint only; `components/ui` is left out) · `npm run typecheck` · `npm test` (unit) · `npm run e2e` (needs a running stack; `BASE_URL=http://localhost:8090` to go through nginx).
 
 ## Routes
 

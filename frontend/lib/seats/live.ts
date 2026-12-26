@@ -34,7 +34,8 @@ export function createRecentChanges(now: () => number = Date.now) {
 export function useLiveSeats(matchId: string) {
   const queryClient = useQueryClient();
   const [live, setLive] = useState(false);
-  const recent = useMemo(() => createRecentChanges(), [matchId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another match must start with an empty list
+  const recent = useMemo(() => createRecentChanges(), [matchId]);
 
   useEffect(() => {
     const queryKey = ["seat-status", matchId];

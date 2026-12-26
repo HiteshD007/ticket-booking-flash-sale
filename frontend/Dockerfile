@@ -31,6 +31,10 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
+# Security fixes that came out after the base image was built. npm goes: only `node` runs here, and npm brings its own
+# dependencies with their own vulnerabilities.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn*
+
 # Non-root user (the node image ships one).
 USER node
 
