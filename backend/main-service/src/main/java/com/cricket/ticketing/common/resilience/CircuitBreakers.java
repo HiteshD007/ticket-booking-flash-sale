@@ -1,0 +1,40 @@
+package com.cricket.ticketing.common.resilience;
+
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.SlidingWindowType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.util.function.Predicate;
+
+/**
+ * Closed: calls pass. Half of the last 10 s failed (at least 5 calls) → open: calls fail at once. After `openFor`,
+ * 3 trial calls decide: back to closed, or open again.
+ */
+@Component
+public class CircuitBreakers {
+
+    private static final Logger log = LoggerFactory.getLogger(CircuitBreakers.class);
+
+    private final boolean enabled;
+
+    /** Off is only for the comparison in scripts/resilience-demo.mjs. */
+    public CircuitBreakers(@Value("${resilience.circuit-breakers:true}") boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public CircuitBreaker create(String name, Duration openFor, Predicate<Throwable> isFailure) {
+        CircuitBreaker breaker = CircuitBreaker.of(name, CircuitBreakerConfig.custom()
+                .slidingWindowType(SlidingWindowType.TIME_BASED).slidingWindowSize(10)   // seconds; a count would remember failures from hours ago
+                .minimumNumberOfCalls(5).failureRateThreshold(50)
+                .waitDurationInOpenState(openFor).permittedNumberOfCallsInHalfOpenState(3)
+                .recordException(isFailure).build());
+        breaker.getEventPublisher().onStateTransition(e -> log.warn("Circuit breaker {}: {}", name, e.getStateTransition()));
+        if (!enabled) breaker.transitionToDisabledState();
+        return breaker;
+    }
+}

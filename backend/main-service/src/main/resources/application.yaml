@@ -1,0 +1,115 @@
+spring:
+  application:
+    name: main-service
+
+  # Boot runs `docker compose up` on app start (dev only). It finds compose.yaml in the working
+  # directory: backend/compose.yaml, or the main-service/compose.yaml shim that includes it.
+  # The main-service container itself is behind a compose profile, so only the infrastructure starts.
+  docker:
+    compose:
+      lifecycle-management: start-only   # keep containers running between restarts: faster dev loop
+
+  # Own login that can't reach the auth database (D-033). Set here, not detected from compose: that container
+  # serves two databases, so it's labelled to be ignored.
+  datasource:
+    url: jdbc:postgresql://localhost:5433/ticketing
+    username: main_service
+    password: secret   # dev only
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}   # per instance; best in scripts/pool-bench.mjs. All services together must stay under Postgres's 100
+      connection-timeout: 2000   # ms; default 30 s, but the API gateway gives up after 10 s. Then 503 DATABASE_BUSY
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8081/.well-known/jwks.json   # public key; fetched on first use, then cached
+          issuer-uri: cricket-auth                                   # must equal the token's `iss`; nothing is fetched from it
+
+  jpa:
+    # Schema is owned by Flyway, never Hibernate. `validate` = the app refuses to start if an entity
+    # and its table disagree (missing column, wrong type), instead of failing on the first query.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false   # no lazy-loading in controllers: forces clear transaction boundaries in services
+    properties:
+      hibernate:
+        # Layout import saves up to 200K seats: send INSERTs in batches of 500 per round trip, not one by one.
+        # Works because ids are app-generated UUIDs (IDENTITY ids would disable batching).
+        jdbc.batch_size: 500
+        order_inserts: true   # group INSERTs by table so the batches aren't broken up
+        order_updates: true   # UPDATEs in primary-key order: concurrent flushes lock rows in the same order (fewer deadlocks)
+
+  data:
+    redis:
+      # Lettuce waits 60 s by default. With Redis down, every checkout would hold a thread and a DB
+      # connection that long; fail fast instead (D-022).
+      timeout: 1s
+      connect-timeout: 1s
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ticketing
+    password: secret   # dev only
+    connection-timeout: 2s
+    publisher-confirm-type: correlated   # RabbitMQ reports back per message; without it a lost event looks sent
+    publisher-returns: true              # and hands back messages that no queue takes
+    listener:
+      simple:
+        prefetch: 10   # default 250: one instance would grab the whole queue while the other sits idle
+
+  task:
+    scheduling:
+      pool:
+        size: 5   # default 1: a slow expiry sweep or outbox run would delay the 200 ms seat updates
+
+  cache:
+    type: redis   # explicit: Caffeine is on the classpath too, but only for SeatStatusCache
+
+  flyway:
+    # db/seed holds dev/test data. A prod profile overrides this to db/migration only.
+    locations: classpath:db/migration,classpath:db/seed
+
+# Read-only copy of the database for reads that may be slightly old (@FromReplica, D-051).
+replica:
+  enabled: true
+  url: jdbc:postgresql://localhost:5434/ticketing?connectTimeout=2&socketTimeout=5   # a hanging replica must not hold a request longer
+  max-lag: 5s                # further behind than this → the primary answers
+  check-interval-ms: 1000
+
+booking:
+  hold-duration: 10m               # R2; longer than the gateway's 8-min payment timeout (D-010)
+  payment-margin: 2m               # no new payments in the last 2 minutes of a hold (D-010, D-040)
+  lock-strategy: redis             # redis (D-006) | conditional | pessimistic | optimistic (D-019)
+  max-seats-per-booking: 6         # R1
+  max-seats-per-user-per-match: 6  # R1
+  expiry-job:
+    interval-ms: 5000   # Redis frees an expired seat by itself, but viewers only hear about it from this job
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html   # API docs UI; the raw spec is at /v3/api-docs
+
+waiting-room:
+  shopping-time: 5m   # to pick seats once it's your turn
+  grace: 90s          # page closed → the place goes to the next person
+
+services:
+  payment: http://localhost:8082
+
+messaging:
+  relay:
+    interval-ms: 500   # outbox → RabbitMQ
+  retry-delay: 5s      # changing it needs the .retry queues deleted first: RabbitMQ refuses a changed queue
+  max-attempts: 24     # about 2 minutes, then the dead-letter queue
+
+management:
+  health:
+    redis:
+      enabled: false   # browsing works without it, so an instance without Redis must stay in service
+    rabbit:
+      enabled: false   # with RabbitMQ down the app still works (events wait in the outbox), so it isn't "unhealthy"
+  endpoint:
+    health:
+      show-details: always   # dev: shows the db status in /actuator/health

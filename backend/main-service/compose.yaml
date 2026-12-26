@@ -1,0 +1,6 @@
+# Points at the real file one level up. Spring Boot looks for compose.yaml in the working directory,
+# which is backend/ or main-service/ depending on how the app is started (IntelliJ vs `mvn spring-boot:run`).
+# This shim makes both work. Edit ../compose.yaml, not this file.
+name: ticketing
+include:
+  - ../compose.yaml
