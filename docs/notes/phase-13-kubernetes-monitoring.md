@@ -151,7 +151,7 @@
 
 ## ⏸ Resume here
 
-Steps 1 to 5 are built and tested. Steps 3 to 5 wait for the user's review and push. PLAN.md items the user may tick: K8s basics, health probes and resource limits, autoscaling.
-**Not tried yet:** `k8s.mjs up <commit id>` with published images. It needs the images of the commit that contains steps 3 to 5.
-**Pending from Phase 12:** first deployment of published images (demo 17); GitHub ruleset (CI required for `main`); should Dependabot ignore new major Java versions?
+Steps 1 to 5 are built, tested and pushed (`afadb14`). PLAN.md items the user may tick: K8s basics, health probes and resource limits, autoscaling.
+**Not tried yet:** `k8s.mjs up <commit id>` with published images. Try it with `afadb14` (full commit id) once CI has published its images.
+**Pending from Phase 12:** first deployment of published images (demo 17); GitHub ruleset (CI required for `main`).
 **Next:** step 6 (`k8s/monitoring/`: Prometheus, Grafana, Loki, Tempo). Prometheus needs its own network rule to reach the services.

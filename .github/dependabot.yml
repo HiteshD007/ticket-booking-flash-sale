@@ -14,6 +14,12 @@ updates:
     directories: ["/backend", "/frontend"]
     schedule: { interval: monthly }
     groups: { images: { patterns: ["*"] } }
+    ignore:   # we stay on Java 25 (LTS) and move to the next LTS by hand
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      # Completely: its version is Maven's, and Java is only the end of the tag (3.9-eclipse-temurin-25), so a small
+      # Maven update brought Java 27 along. Used only for building; update it by hand.
+      - dependency-name: maven
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
