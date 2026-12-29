@@ -1,6 +1,8 @@
 spring:
   application:
     name: main-service
+  config:
+    import: classpath:observability.yaml   # metrics and traces, the same in every service
 
   # Boot runs `docker compose up` on app start (dev only). It finds compose.yaml in the working
   # directory: backend/compose.yaml, or the main-service/compose.yaml shim that includes it.
@@ -57,6 +59,7 @@ spring:
     publisher-returns: true              # and hands back messages that no queue takes
     listener:
       simple:
+        observation-enabled: true   # continue the trace that the event carries
         prefetch: 10   # default 250: one instance would grab the whole queue while the other sits idle
 
   lifecycle:
@@ -111,10 +114,6 @@ shutdown:
   drain: 0s   # Compose: 5s, see DrainBeforeShutdown
 
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, metrics   # metrics: the deploy script checks a new instance's error rate. Private network only
   health:
     redis:
       enabled: false   # browsing works without it, so an instance without Redis must stay in service

@@ -1,4 +1,4 @@
--- Same tables as in each service's migrations (main-service V4, payment-service V1).
+-- Same tables as in each service's migrations (main-service V4 + V7, payment-service V1 + V2).
 CREATE TABLE outbox (
     id              uuid         PRIMARY KEY,
     type            varchar(100) NOT NULL,
@@ -6,7 +6,8 @@ CREATE TABLE outbox (
     created_at      timestamptz  NOT NULL,
     attempts        int          NOT NULL DEFAULT 0,
     next_attempt_at timestamptz  NOT NULL,
-    sent_at         timestamptz
+    sent_at         timestamptz,
+    traceparent     varchar(55)
 );
 CREATE TABLE processed_events (
     queue        varchar(100) NOT NULL,

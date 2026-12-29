@@ -11,6 +11,7 @@ import com.cricket.ticketing.seat.service.SeatInventoryService;
 import com.cricket.ticketing.seat.service.SeatStatusCache;
 import com.cricket.ticketing.seat.service.SeatStatusCodec;
 import com.cricket.ticketing.seat.service.hold.RedisSeatHolds;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ class RedisHoldTest extends IntegrationTest {
     @Autowired SeatStatusCache statusCache;
     @Autowired RedisLock lock;
     @Autowired JdbcTemplate jdbc;
+    @Autowired MeterRegistry meters;
 
     @AfterEach
     void cleanUp() {
@@ -160,6 +162,22 @@ class RedisHoldTest extends IntegrationTest {
                 .hasPathSatisfying("$[0].match.id", v -> v.assertThat().isEqualTo(SEED_MATCH))
                 .hasPathSatisfying("$[0].seatsSold", v -> v.assertThat().isEqualTo(2));
     }
+
+    @Test
+    void checkoutsAndSalesAreCounted() {
+        double created = count("booking.checkouts", "result", "CREATED"), taken = count("booking.checkouts", "result", "SEATS_UNAVAILABLE");
+        double sold = count("booking.seats.sold");
+        UUID id = book(USER, 290, 291);
+        assertThatThrownBy(() -> book(OTHER, 291)).isInstanceOf(ApiException.class);
+        writer.confirm(id);
+        writer.confirm(id);   // must not count twice
+
+        assertThat(count("booking.checkouts", "result", "CREATED") - created).isEqualTo(1);
+        assertThat(count("booking.checkouts", "result", "SEATS_UNAVAILABLE") - taken).isEqualTo(1);
+        assertThat(count("booking.seats.sold") - sold).isEqualTo(2);
+    }
+
+    private double count(String name, String... tags) { return meters.counter(name, tags).count(); }
 
     @Test
     void lockHasOneOwnerAndOnlyTheOwnerCanRelease() {

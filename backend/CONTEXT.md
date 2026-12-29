@@ -4,9 +4,9 @@
 
 ## Status
 
-- **Current phase:** 12 built (CI, images, secrets, rolling deployment), waiting for review. The reviews of phases 10 and 11 are open too. Build-first mode since 2026-12-23.
-- **Done:** Phases 1–11 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups). Razorpay is optional and postponed. Tests: messaging 8, main 124, payment 19, notification 3, auth 7, gateway 12.
-- **Next step:** the open points under "Resume here" in the phase 12 notes, then Phase 13 (needs a plan and approval). Build log: `../docs/notes/phase-12-docker-cicd.md`.
+- **Current phase:** 13 (Kubernetes, monitoring). Steps 1 and 2 of 8 are built: metrics and traces. Reviews of phases 10–12 are open. Build-first mode since 2026-12-23.
+- **Done:** Phases 1–12 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups, CI and rolling deployment). Razorpay is optional and postponed. Tests: messaging 10, main 125, payment 19, notification 3, auth 7, gateway 12.
+- **Next step:** step 3, see "Resume here" in `../docs/notes/phase-13-kubernetes-monitoring.md` (plan, build log, concepts).
 
 ## Versions
 
@@ -51,6 +51,7 @@
 ```text
 backend/
 ├── pom.xml                  aggregator only (packaging=pom); lists the services
+├── observability/           shared LIBRARY: Prometheus metrics, OpenTelemetry traces; `observability.yaml` is imported by every service
 ├── messaging/               shared LIBRARY (D-042): outbox, relay, consumer wrapper. Plumbing only, no events
 ├── payment-service/         com.cricket.payment: PaymentStore (transactions), PaymentService (gateway calls), PaymentCheckJob, gateway/ (GatewayCalls = retry + breaker)
 ├── notification-service/    com.cricket.notification: listeners → NotificationSender (log)
@@ -130,6 +131,7 @@ Package by feature, so a module can become a service later. Base exceptions go i
 - V4: `outbox` (events waiting for RabbitMQ), `processed_events` (events already handled).
 - V5: `payments` moved to payment-service; `bookings.payment_id` = the payment that confirmed it.
 - V6: `waiting_rooms` (a row = the match has one).
+- V7: `outbox.traceparent` (also V2 in payment and notification).
 - `payment` database: `payments` (at most one open per booking), `outbox`, `processed_events`.
 - `auth` database: `users`, `sessions` (hash of the refresh token).
 - `stadiums.layout_version` is bumped on every layout import (versioned, CDN-cacheable layout URL).
@@ -197,6 +199,8 @@ Package by feature, so a module can become a service later. Base exceptions go i
 - All Java images build from `backend/`, in one shared build stage: changing one service recompiles all, but only its own image changes.
 - **Old and new versions run side by side** during a deployment: a migration may only add. Remove or rename a column in a later release, once nothing uses it.
 - main-service drains for 5 s before it stops (`DrainBeforeShutdown`, 0 s outside Docker). Keep the gateway's `max-idle-time` (3 s) below that.
+- **Metrics:** `/actuator/prometheus` on every service, private network only. Never use an id as a tag. Outbox gauges come from the database: `max()`, not `sum()`.
+- **Traces:** a `RestClient` built by hand needs `.observationRegistry(…)`, or the trace ends there. Nothing is exported until `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` is set. `observability.yaml` wins over a service's own `application.yaml`.
 - The gateway drops connections after 5 s (`max-life-time`); without it, new instances get almost no traffic.
 - A new secret: `scripts/secrets.mjs`, `secrets:` in `compose.deploy.yaml` (target = Spring property name).
 - `/actuator/metrics` is open inside the private network; the gateway doesn't route it.

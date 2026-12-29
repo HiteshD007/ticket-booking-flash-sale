@@ -1,0 +1,18 @@
+# Shared by all services: each application.yaml imports it.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, prometheus   # reachable only inside the private network: nginx forwards just /api and the pages
+  metrics:
+    distribution:
+      slo:   # buckets for percentiles and the slow-checkout alert. Few on purpose: each one is a time series per path and status
+        http.server.requests: 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
+  tracing:
+    sampling:
+      probability: 1.0   # every request. With real traffic: a few percent, or storing traces costs more than the app
+  # Where traces go: MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT. Unset, nothing is sent, but logs still show the trace id.
+  observations:
+    enable:
+      tasks.scheduled: false    # jobs run up to five times a second: thousands of traces about nothing
+      spring.security: false    # five extra steps in every trace

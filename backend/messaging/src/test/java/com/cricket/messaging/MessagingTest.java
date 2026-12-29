@@ -1,5 +1,8 @@
 package com.cricket.messaging;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,8 @@ import static org.awaitility.Awaitility.await;
 
 /** Outbox → RabbitMQ → consumer, with real commits. Test settings: retry after 200 ms, 3 attempts. */
 @SpringBootTest(properties = {"messaging.relay.enabled=false", "messaging.retry-delay=200ms", "messaging.max-attempts=3",
-        "spring.rabbitmq.publisher-confirm-type=correlated", "spring.rabbitmq.publisher-returns=true", "spring.sql.init.mode=always"})
+        "spring.rabbitmq.publisher-confirm-type=correlated", "spring.rabbitmq.publisher-returns=true", "spring.rabbitmq.listener.simple.observation-enabled=true",
+        "spring.config.import=classpath:observability.yaml", "spring.sql.init.mode=always"})
 class MessagingTest {
 
     /** A minimal service. Its scan must not be what finds the library, so the beans come from the auto-configuration. */
@@ -62,6 +66,8 @@ class MessagingTest {
     @Autowired RabbitTemplate rabbit;
     @Autowired SimpleRabbitListenerContainerFactory listenerFactory;   // the app's own settings
     @Autowired JdbcTemplate jdbc;
+    @Autowired Tracer tracer;
+    @Autowired MeterRegistry meters;
     @Autowired PlatformTransactionManager txManager;
 
     private RabbitAdmin admin;
@@ -95,6 +101,30 @@ class MessagingTest {
 
         await().untilAsserted(() -> assertThat(got).containsExactly("hello"));
         assertThat(unsent()).isZero();
+    }
+
+    /** The relay runs later and elsewhere, so the trace has to travel through the table. */
+    @Test
+    void theConsumerContinuesTheTraceOfTheRequest() {
+        List<String> traces = new CopyOnWriteArrayList<>();
+        listen(p -> traces.add(tracer.currentSpan().context().traceId()));
+        Span request = tracer.nextSpan().name("request").start();
+        try (var scope = tracer.withSpan(request)) {
+            publish("traced");
+        } finally {
+            request.end();
+        }
+        relay.sendBatch();
+        await().untilAsserted(() -> assertThat(traces).containsExactly(request.context().traceId()));
+    }
+
+    @Test
+    void waitingEventsAreMeasured() {
+        assertThat(meters.get("outbox.oldest.age").gauge().value()).isZero();
+        publish("waits");
+        jdbc.update("UPDATE outbox SET created_at = now() - interval '1 minute'");
+        assertThat(meters.get("outbox.waiting").gauge().value()).isEqualTo(1);
+        assertThat(meters.get("outbox.oldest.age").gauge().value()).isBetween(60.0, 70.0);
     }
 
     @Test

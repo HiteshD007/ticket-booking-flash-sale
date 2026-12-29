@@ -3,6 +3,8 @@ package com.cricket.ticketing.booking.service;
 import com.cricket.ticketing.common.exception.ServiceUnavailableException;
 import com.cricket.ticketing.common.resilience.CircuitBreakers;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +45,7 @@ class PaymentClientTest {
             ex.close();
         });
         server.start();
-        client = new PaymentClient("http://localhost:" + server.getAddress().getPort(), new CircuitBreakers(true));
+        client = new PaymentClient("http://localhost:" + server.getAddress().getPort(), new CircuitBreakers(true, new SimpleMeterRegistry()), ObservationRegistry.NOOP);
     }
 
     @AfterEach

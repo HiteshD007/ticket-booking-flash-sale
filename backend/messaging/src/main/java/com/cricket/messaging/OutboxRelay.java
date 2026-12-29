@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageBuilderSupport;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
@@ -33,8 +34,9 @@ class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
     private static final int MAX_BACKOFF_SECONDS = 300;
+    static final String TRACEPARENT = "traceparent";   // header name from the W3C standard; the listener looks for it
 
-    record Event(UUID id, String type, String payload, int attempts, OffsetDateTime createdAt) { }
+    record Event(UUID id, String type, String payload, int attempts, OffsetDateTime createdAt, String traceparent) { }
 
     private final JdbcClient jdbc;
     private final EventSender sender;
@@ -57,7 +59,7 @@ class OutboxRelay {
     @Transactional
     boolean sendBatch() {
         List<Event> events = jdbc.sql("""
-                SELECT id, type, payload::text AS payload, attempts, created_at FROM outbox
+                SELECT id, type, payload::text AS payload, attempts, created_at, traceparent FROM outbox
                 WHERE sent_at IS NULL AND next_attempt_at <= :now
                 ORDER BY next_attempt_at LIMIT :limit FOR UPDATE SKIP LOCKED
                 """).param("now", now()).param("limit", props.batchSize()).query(Event.class).list();
@@ -118,13 +120,14 @@ class OutboxRelay {
 
     private static Message toMessage(Event event) {
         // Plain JSON plus a type name, not a Java class name: producer and consumer share no classes.
-        return MessageBuilder.withBody(event.payload().getBytes(StandardCharsets.UTF_8))
+        MessageBuilderSupport<Message> message = MessageBuilder.withBody(event.payload().getBytes(StandardCharsets.UTF_8))
                 .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                 .setMessageId(event.id().toString())
                 .setType(event.type())
                 .setTimestamp(java.util.Date.from(event.createdAt().toInstant()))
-                .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
-                .build();
+                .setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+        if (event.traceparent() != null) message.setHeader(TRACEPARENT, event.traceparent());
+        return message.build();
     }
 
     private OffsetDateTime now() { return clock.instant().atOffset(ZoneOffset.UTC); }

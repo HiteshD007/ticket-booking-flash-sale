@@ -147,14 +147,8 @@
 **Where:** read-only token by default, publishing only on pushes to `main`, no self-hosted runner.
 **Interview:** why is `pull_request_target` dangerous? It gives the stranger's change access to your secrets if you check out their code.
 
-## ⏸ Resume here
+## Status
 
-Phase 12 is built and waiting for the user's review (so are Phases 10 and 11). PLAN.md items the user may tick: all 5 Phase 12 items.
-**Done on GitHub:** CI passed on `main` (`8cfc6f9`); all six images are published and public.
-**Pending:**
-- The first deployment of the published images (demo 17). So far only locally built ones were deployed.
-- The user's GitHub ruleset: CI required for `main`.
-- CI failed on `c716398`: `CachingTest` found a real bug. Cache evictions were sent but not waited for, so an old price could survive an admin's change for a moment (104 of 500 tries in a test). Fixed with `immediateWrites`; needs a commit and a push. `c716398` has no images; the newest published ones are `7fb2329`.
-- Open question to the user: should Dependabot ignore new major Java versions?
+Built, waiting for the user's review (so are Phases 10 and 11). PLAN.md items the user may tick: all 5 Phase 12 items. The open points moved to the Phase 13 notes.
 
-**Next:** the Phase 13 plan was proposed on 2026-12-29 and waits for approval (local cluster: k3d). Copy the approved plan into its notes, as above.
+**Bug that CI found on 2026-12-26:** cache evictions were sent but not waited for, so an old price could survive an admin's change for a moment (104 of 500 tries in a test). Fixed with `immediateWrites` (`RedisBreakerConfig`).

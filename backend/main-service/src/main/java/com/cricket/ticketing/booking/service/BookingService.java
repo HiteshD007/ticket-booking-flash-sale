@@ -46,9 +46,10 @@ public class BookingService {
     private final WaitingRoomService waitingRoom;
     private final BookingProperties props;
     private final Clock clock;
+    private final BookingMetrics metrics;
 
     BookingService(BookingWriter writer, BookingRepository bookings, SeatHoldService seatHolds, PaymentClient payments,
-                   WaitingRoomService waitingRoom, BookingProperties props, Clock clock) {
+                   WaitingRoomService waitingRoom, BookingProperties props, Clock clock, BookingMetrics metrics) {
         this.writer = writer;
         this.bookings = bookings;
         this.seatHolds = seatHolds;
@@ -56,10 +57,11 @@ public class BookingService {
         this.waitingRoom = waitingRoom;
         this.props = props;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     public Created create(UUID userId, CreateBookingRequest req, String idempotencyKey) {
-        return create(userId, req, idempotencyKey, seatHolds.defaultStrategy());
+        return metrics.checkout(() -> create(userId, req, idempotencyKey, seatHolds.defaultStrategy()));
     }
 
     /** Package-private seam: the race/comparison tests pick the lock strategy per call. */

@@ -49,9 +49,10 @@ class BookingWriter {
     private final Outbox outbox;
     private final BookingProperties props;
     private final Clock clock;
+    private final BookingMetrics metrics;
 
     BookingWriter(BookingRepository bookings, MatchService matchService, SalePricingService pricing,
-                  SeatHoldService seatHolds, TopMatchesService topMatches, Outbox outbox, BookingProperties props, Clock clock) {
+                  SeatHoldService seatHolds, TopMatchesService topMatches, Outbox outbox, BookingProperties props, Clock clock, BookingMetrics metrics) {
         this.bookings = bookings;
         this.matchService = matchService;
         this.pricing = pricing;
@@ -60,6 +61,7 @@ class BookingWriter {
         this.outbox = outbox;
         this.props = props;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     /**
@@ -209,6 +211,7 @@ class BookingWriter {
         if (seatHolds.confirm(b.getId(), seatIds(b).get(b.getId()))) {
             b.confirm(paymentId);
             topMatches.recordSold(b.getMatchId(), b.getSeats().size());
+            metrics.sold(b.getSeats().size(), b.getTotalAmount());
         } else {
             b.fail();
             seatHolds.release(seatIds(b));

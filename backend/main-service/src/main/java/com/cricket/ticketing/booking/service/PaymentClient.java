@@ -11,6 +11,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,11 +55,12 @@ class PaymentClient {
             .intervalFunction(IntervalFunction.ofRandomized(Duration.ofMillis(200), 0.5))
             .retryOnException(e -> e.getCause() instanceof ConnectException || e.getCause() instanceof HttpConnectTimeoutException).build());
 
-    PaymentClient(@Value("${services.payment}") String url, CircuitBreakers breakers) {
+    PaymentClient(@Value("${services.payment}") String url, CircuitBreakers breakers, ObservationRegistry observations) {
         var requests = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(1)).build());
         requests.setReadTimeout(Duration.ofSeconds(6));   // less than the API gateway's 10 s, so the user gets our error
-        this.http = RestClient.builder().baseUrl(url).requestFactory(requests).build();
+        this.http = RestClient.builder().baseUrl(url).requestFactory(requests)
+                .observationRegistry(observations).build();   // passes the trace on to payment-service
         this.breaker = breakers.create("payment-service", Duration.ofSeconds(5), PaymentClient::isOutage);
     }
 

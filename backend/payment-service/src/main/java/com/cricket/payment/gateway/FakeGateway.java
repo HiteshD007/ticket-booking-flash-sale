@@ -1,6 +1,7 @@
 package com.cricket.payment.gateway;
 
 import com.cricket.payment.PaymentProperties;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -38,7 +39,7 @@ class FakeGateway implements PaymentGateway {
     private final GatewayCalls calls;
     private final RestClient http;
 
-    FakeGateway(PaymentProperties props, JsonMapper json, GatewayCalls calls) {
+    FakeGateway(PaymentProperties props, JsonMapper json, GatewayCalls calls, ObservationRegistry observations) {
         this.props = props;
         this.json = json;
         this.calls = calls;
@@ -47,6 +48,7 @@ class FakeGateway implements PaymentGateway {
         // Two tries and the pause between them take 3.9 s at most. The user is waiting; the callers above allow 6 s and 10 s.
         requests.setReadTimeout(Duration.ofMillis(1800));
         this.http = RestClient.builder().requestFactory(requests).baseUrl(props.gateway().url())
+                .observationRegistry(observations)   // the call shows up in the trace and the metrics
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + props.gateway().apiKey()).build();
     }
 

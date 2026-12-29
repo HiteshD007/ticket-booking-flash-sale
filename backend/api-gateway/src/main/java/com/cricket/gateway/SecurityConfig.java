@@ -23,7 +23,7 @@ class SecurityConfig {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .headers(h -> h.cache(ServerHttpSecurity.HeaderSpec.CacheSpec::disable))   // caching is the services' decision
                 .authorizeExchange(a -> a
-                        .pathMatchers("/actuator/health", "/api/v1/auth/**").permitAll()
+                        .pathMatchers("/actuator/health", "/actuator/prometheus", "/api/v1/auth/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/matches/**", "/api/v1/stadiums/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/webhooks/payment").permitAll()   // signed; payment-service checks it
                         .anyExchange().authenticated())   // a forgotten path is closed, not open

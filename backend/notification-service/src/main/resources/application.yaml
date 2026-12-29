@@ -1,6 +1,8 @@
 spring:
   application:
     name: notification-service
+  config:
+    import: classpath:observability.yaml   # metrics and traces, the same in every service
 
   # Own database and login (D-033). Start the infrastructure first: run main-service, or `docker compose up -d`.
   datasource:
@@ -21,6 +23,7 @@ spring:
     publisher-returns: true
     listener:
       simple:
+        observation-enabled: true   # continue the trace that the event carries
         prefetch: 10
 
 server:

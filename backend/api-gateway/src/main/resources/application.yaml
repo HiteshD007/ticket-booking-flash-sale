@@ -1,6 +1,11 @@
 spring:
   application:
     name: api-gateway
+  config:
+    import: classpath:observability.yaml   # metrics and traces, the same in every service
+
+  reactor:
+    context-propagation: auto   # requests hop between threads here; without it log lines lose the trace id
 
   security:
     oauth2:

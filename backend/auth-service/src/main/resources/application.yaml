@@ -1,6 +1,8 @@
 spring:
   application:
     name: auth-service
+  config:
+    import: classpath:observability.yaml   # metrics and traces, the same in every service
 
   # Own database and login (D-033). Start Postgres and Redis first: run main-service, or `docker compose up -d`.
   datasource:

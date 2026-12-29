@@ -2,6 +2,8 @@ package com.cricket.payment.gateway;
 
 import com.cricket.payment.PaymentProperties;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +53,7 @@ class FakeGatewayTest {
     private FakeGateway gateway(boolean breaker) {
         var props = new PaymentProperties("", Duration.ZERO, Duration.ZERO,
                 new PaymentProperties.Gateway("http://localhost:" + server.getAddress().getPort(), "key", "secret", ""));
-        return new FakeGateway(props, JsonMapper.builder().build(), new GatewayCalls(breaker));
+        return new FakeGateway(props, JsonMapper.builder().build(), new GatewayCalls(breaker, new SimpleMeterRegistry()), ObservationRegistry.NOOP);
     }
 
     @Test

@@ -32,9 +32,11 @@
 	</dependencyManagement>
 
 	<dependencies>
+		<!-- Metrics and traces; brings the actuator. Built from ../observability -->
 		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator</artifactId>
+			<groupId>com.cricket</groupId>
+			<artifactId>observability</artifactId>
+			<version>0.0.1-SNAPSHOT</version>
 		</dependency>
 		<!-- Rate limit counters -->
 		<dependency>

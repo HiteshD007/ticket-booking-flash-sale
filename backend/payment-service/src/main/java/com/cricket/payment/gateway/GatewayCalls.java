@@ -7,6 +7,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.SlidingWindowT
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,13 +34,16 @@ class GatewayCalls {
     private final CircuitBreaker breaker;
     private final Retry retry;
 
-    GatewayCalls(@Value("${resilience.circuit-breakers:true}") boolean breakerEnabled) {
+    GatewayCalls(@Value("${resilience.circuit-breakers:true}") boolean breakerEnabled, MeterRegistry meters) {
         breaker = CircuitBreaker.of("payment-gateway", CircuitBreakerConfig.custom()
                 .slidingWindowType(SlidingWindowType.TIME_BASED).slidingWindowSize(10)   // seconds; a count would remember failures from hours ago
                 .minimumNumberOfCalls(5).failureRateThreshold(50)
                 .waitDurationInOpenState(Duration.ofSeconds(5)).permittedNumberOfCallsInHalfOpenState(3)
                 .recordException(GatewayCalls::isOutage).build());
         breaker.getEventPublisher().onStateTransition(e -> log.warn("Circuit breaker {}: {}", e.getCircuitBreakerName(), e.getStateTransition()));
+        // Half open counts as open: with few calls it stays there long after the outage began.
+        Gauge.builder("circuit.breaker.open", breaker, b -> switch (b.getState()) { case OPEN, FORCED_OPEN, HALF_OPEN -> 1; default -> 0; })
+                .tag("name", breaker.getName()).register(meters);
         if (!breakerEnabled) breaker.transitionToDisabledState();
         retry = Retry.of("payment-gateway", RetryConfig.custom().maxAttempts(2)
                 .intervalFunction(IntervalFunction.ofExponentialRandomBackoff(Duration.ofMillis(200), 2, 0.5))   // jitter: 100–300 ms
