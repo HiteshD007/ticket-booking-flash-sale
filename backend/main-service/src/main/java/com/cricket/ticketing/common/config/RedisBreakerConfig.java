@@ -46,10 +46,14 @@ class RedisBreakerConfig {
         return new StringRedisTemplate(connections);
     }
 
-    /** @Cacheable doesn't use the template. */
+    /**
+     * @Cacheable doesn't use the template.
+     * immediateWrites: by default, writes and evictions are only sent, not waited for. An admin's price change could then
+     * answer while the old price was still cached, and the breaker would never see a failed write.
+     */
     @Bean
     RedisCacheManagerBuilderCustomizer guardedCache(RedisConnectionFactory connections, CircuitBreaker redisBreaker) {
-        RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(connections);
+        RedisCacheWriter writer = RedisCacheWriter.create(connections, c -> c.immediateWrites());
         var guarded = (RedisCacheWriter) Proxy.newProxyInstance(RedisCacheWriter.class.getClassLoader(), new Class<?>[]{RedisCacheWriter.class},
                 (proxy, method, args) -> guard(redisBreaker, () -> {
                     try {

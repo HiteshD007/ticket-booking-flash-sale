@@ -2,9 +2,12 @@ package com.cricket.ticketing.match.controller;
 
 import com.cricket.ticketing.IntegrationTest;
 import com.cricket.ticketing.TestTokens;
+import com.cricket.ticketing.match.config.MatchCacheConfig;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +22,7 @@ class CachingTest extends IntegrationTest {
     static final String KEY = "match-prices::" + SEED_MATCH;
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired CacheManager caches;
 
     @Test
     void pricesAreCachedAndAnAdminChangeEvictsThem() throws Exception {
@@ -36,6 +40,20 @@ class CachingTest extends IntegrationTest {
                 .content("{\"prices\": [{\"blockId\": \"" + block + "\", \"price\": 1234}]}")).hasStatusOk();
         assertThat(redis.hasKey(KEY)).isFalse();
         assertThat(((Number) JsonPath.read(prices(), "$.blocks[0].basePrice")).intValue()).isEqualTo(1234);
+    }
+
+    /** By default Spring only sends the delete and doesn't wait: now and then the old value was still there. Hence many tries. */
+    @Test
+    void anEvictedEntryIsGoneAtOnce() throws Exception {
+        String value = prices();
+        Cache cache = caches.getCache(MatchCacheConfig.PRICES);
+        int stale = 0;
+        for (int i = 0; i < 500; i++) {
+            redis.opsForValue().set(KEY, value);
+            cache.evict(SEED_MATCH);
+            if (redis.hasKey(KEY)) stale++;
+        }
+        assertThat(stale).as("evicted, but still in Redis").isZero();
     }
 
     @Test

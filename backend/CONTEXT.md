@@ -5,7 +5,7 @@
 ## Status
 
 - **Current phase:** 12 built (CI, images, secrets, rolling deployment), waiting for review. The reviews of phases 10 and 11 are open too. Build-first mode since 2026-12-23.
-- **Done:** Phases 1–11 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups). Razorpay is optional and postponed. Tests: messaging 8, main 123, payment 19, notification 3, auth 7, gateway 12.
+- **Done:** Phases 1–11 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups). Razorpay is optional and postponed. Tests: messaging 8, main 124, payment 19, notification 3, auth 7, gateway 12.
 - **Next step:** the open points under "Resume here" in the phase 12 notes, then Phase 13 (needs a plan and approval). Build log: `../docs/notes/phase-12-docker-cicd.md`.
 
 ## Versions
@@ -180,7 +180,7 @@ Package by feature, so a module can become a service later. Base exceptions go i
 - Every native UPDATE on `match_seats` must bump `version` (optimistic strategy relies on it).
 - `SeatHoldService` writes are `Propagation.MANDATORY`: call them inside the booking transaction (`BookingWriter`).
 - Redis side effects of a transaction go through `TxCallbacks` (after commit / after rollback), never inline.
-- Cache advice runs outside `@Transactional` (`CacheConfig`, order 0), so evictions happen after the commit.
+- Cache advice runs outside `@Transactional` (`CacheConfig`, order 0), so evictions happen after the commit. `immediateWrites` in `RedisBreakerConfig` makes the app wait for them; Spring's default only sends them.
 - `IntegrationTest` flushes Redis and the seat-status cache before each test. After-commit callbacks never run inside a rolled-back test: use `NOT_SUPPORTED` (see `RedisHoldTest`).
 - `BookingWriter` (transactional) is separate from `BookingService` on purpose (self-invocation; idempotency race recovery after rollback).
 - **Seat updates:** `SeatUpdateBroadcaster` (collects 200 ms) → `SeatViewer` (outbox + virtual thread per browser). Any new code that changes seat status must publish a `SeatChange`, or viewers see it only at the 30 s reload.

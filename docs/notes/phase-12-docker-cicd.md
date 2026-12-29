@@ -154,7 +154,7 @@ Phase 12 is built and waiting for the user's review (so are Phases 10 and 11). P
 **Pending:**
 - The first deployment of the published images (demo 17). So far only locally built ones were deployed.
 - The user's GitHub ruleset: CI required for `main`.
-- Two Dependabot pull requests. *Java group* (Maven wrapper only): the image build failed once and couldn't be reproduced, so probably a failed download; re-run it. *Docker images* (build on Java 27): suggested to close, we stay on 25 (LTS).
+- CI failed on `c716398`: `CachingTest` found a real bug. Cache evictions were sent but not waited for, so an old price could survive an admin's change for a moment (104 of 500 tries in a test). Fixed with `immediateWrites`; needs a commit and a push. `c716398` has no images; the newest published ones are `7fb2329`.
 - Open question to the user: should Dependabot ignore new major Java versions?
 
-**Next:** propose the Phase 13 plan (see `../PLAN.md`) and wait for approval. Copy the approved plan into its notes, as above.
+**Next:** the Phase 13 plan was proposed on 2026-12-29 and waits for approval (local cluster: k3d). Copy the approved plan into its notes, as above.
