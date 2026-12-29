@@ -1,0 +1,20 @@
+# Names for what runs outside the cluster (D-062). Moving a database changes one line here, and no app.
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec: { type: ExternalName, externalName: postgres }   # answers with the container name; Docker's DNS knows the address
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres-replica }
+spec: { type: ExternalName, externalName: postgres-replica }   # answers with the container name; Docker's DNS knows the address
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis }
+spec: { type: ExternalName, externalName: redis }   # answers with the container name; Docker's DNS knows the address
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rabbitmq }
+spec: { type: ExternalName, externalName: rabbitmq }   # answers with the container name; Docker's DNS knows the address

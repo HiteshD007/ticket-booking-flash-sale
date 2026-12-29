@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: java }
+spec:
+  template:
+    spec:
+      terminationGracePeriodSeconds: 40   # like stop_grace_period in Compose
+      securityContext: { runAsUser: 101, runAsGroup: 102 }   # the `app` user; Kubernetes needs the number to know it isn't root
+      containers:
+        - name: app
+          env:
+            - { name: SPRING_CONFIG_IMPORT, value: "configtree:/run/secrets/app/" }   # secrets as files (D-059)
+          # Startup: up to 2 minutes; the other two wait for it. Without it, liveness would kill a slow start again and again.
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 60
+          # Not ready: gets no requests. Deliberately doesn't check the database: if that's down, taking every pod out
+          # would turn "some pages work" into "nothing works".
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Not alive: restarted. Slower and more patient, because a restart under load makes the load worse.
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # Tomcat needs a place to write
+            - { name: secrets, mountPath: /run/secrets/app, readOnly: true }
+      volumes:
+        - { name: tmp, emptyDir: {} }

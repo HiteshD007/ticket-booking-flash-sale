@@ -1,0 +1,44 @@
+# requests = what the scheduler reserves; limits = the most a pod gets. Over the CPU limit it's slowed down, over the
+# memory limit it's killed. -Xmx (kustomization.yaml) is well below the memory limit: Java needs about 250 MB besides its heap.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: main-service
+  labels: { runtime: java }
+spec:
+  # No `replicas`: the autoscaler below decides, and a number here would reset it with every deployment.
+  selector: { matchLabels: { app: main-service } }
+  template:
+    metadata: { labels: { app: main-service } }
+    spec:
+      containers:
+        - name: app
+          image: main-service
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: main-service } }]
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { cpu: "2", memory: 768Mi }
+      volumes:
+        - { name: secrets, secret: { secretName: main-service } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: main-service }
+spec:
+  selector: { app: main-service }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+# 2 to 4 pods. The CPU is measured against the *requested* 0.5 cores, not the limit.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: main-service }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: main-service }
+  minReplicas: 2
+  maxReplicas: 4   # more pods would need more database connections than there are (see DB_POOL_SIZE)
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleDown: { stabilizationWindowSeconds: 120 }   # default 5 min. Slow on purpose: a sale comes in waves

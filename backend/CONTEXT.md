@@ -4,9 +4,9 @@
 
 ## Status
 
-- **Current phase:** 13 (Kubernetes, monitoring). Steps 1 and 2 of 8 are built: metrics and traces. Reviews of phases 10–12 are open. Build-first mode since 2026-12-23.
+- **Current phase:** 13 (Kubernetes, monitoring). Steps 1 to 5 of 8 are built: metrics, traces, the apps in Kubernetes, autoscaling. Reviews of phases 10–12 are open. Build-first mode since 2026-12-23.
 - **Done:** Phases 1–12 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups, CI and rolling deployment). Razorpay is optional and postponed. Tests: messaging 10, main 125, payment 19, notification 3, auth 7, gateway 12.
-- **Next step:** step 3, see "Resume here" in `../docs/notes/phase-13-kubernetes-monitoring.md` (plan, build log, concepts).
+- **Next step:** step 6, see "Resume here" in `../docs/notes/phase-13-kubernetes-monitoring.md` (plan, build log, concepts).
 
 ## Versions
 
@@ -27,6 +27,7 @@
 - `mvn` inside one service's folder needs the library installed first: `mvn -f messaging install -DskipTests`, again after each change to it. IntelliJ and `mvn` from `backend/` don't.
 - Main-service alone: run `TicketingApplication`, or `mvn spring-boot:run` in `main-service/`. Boot runs `docker compose up` on `backend/compose.yaml` (infra only) and leaves the containers running (`start-only`).
 - **Everything in Docker:** `docker compose --profile app up -d --build` in `backend/` → http://localhost:8090 (behind the `app` profile). Only nginx has a public port.
+- **Kubernetes:** `node scripts/k8s.mjs up <commit id | dev>` → http://localhost:8090; `stop`, `delete`. `dev` = the images from `docker compose --profile app build`. Needs k3d (`winget install k3d.k3d`). Look inside: `kubectl -n ticketing get pods`. Not at the same time as a Compose stack (same ports).
 - Infra only, by hand: `docker compose up -d` in `backend/`.
 - Tests: `mvn verify` from `backend/`. Uses Testcontainers, so Docker must be running.
 - Alternative: `TestTicketingApplication` (in test sources) runs the app against Testcontainers instead of compose.
@@ -57,6 +58,7 @@ backend/
 ├── notification-service/    com.cricket.notification: listeners → NotificationSender (log)
 ├── Dockerfile               all Java services (`--build-arg SERVICE=…`): Maven/JDK 25 build → layered jar on JRE 25 alpine, non-root
 ├── compose.deploy.yaml      on top of compose.yaml: registry images, secrets, no dev shortcuts
+├── compose.k8s.yaml         on top of both: what stays outside the Kubernetes cluster (D-062). The apps are in ../k8s/apps
 ├── secrets/                 made by scripts/secrets.mjs, ignored by git
 ├── compose.yaml             Postgres + read replica, Redis, RabbitMQ, fake gateway; profile `app` adds the services, frontend, nginx; networks `edge`, `backend`, `outside`; project name `ticketing`
 ├── api-gateway/             routes in application.yaml; SecurityConfig, RateLimitFilter (429), RetryReadsFilter, UpstreamDownHandler (503)
@@ -201,6 +203,8 @@ Package by feature, so a module can become a service later. Base exceptions go i
 - main-service drains for 5 s before it stops (`DrainBeforeShutdown`, 0 s outside Docker). Keep the gateway's `max-idle-time` (3 s) below that.
 - **Metrics:** `/actuator/prometheus` on every service, private network only. Never use an id as a tag. Outbox gauges come from the database: `max()`, not `sum()`.
 - **Traces:** a `RestClient` built by hand needs `.observationRegistry(…)`, or the trace ends there. Nothing is exported until `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` is set. `observability.yaml` wins over a service's own `application.yaml`.
+- **A new setting** goes into both `compose.yaml` and `k8s/apps/kustomization.yaml`; a new secret also into `SECRETS` in `k8s.mjs`. A new caller of a service needs a line in `network-policies.yaml`.
+- Pool sizes in `k8s/apps/kustomization.yaml` add up to 95 of Postgres's 97 connections during a deployment. More pods or bigger pools: raise `max_connections` first.
 - The gateway drops connections after 5 s (`max-life-time`); without it, new instances get almost no traffic.
 - A new secret: `scripts/secrets.mjs`, `secrets:` in `compose.deploy.yaml` (target = Spring property name).
 - `/actuator/metrics` is open inside the private network; the gateway doesn't route it.

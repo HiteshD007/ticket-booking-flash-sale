@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: all }
+spec:
+  revisionHistoryLimit: 5          # versions to go back to
+  progressDeadlineSeconds: 180     # not ready by then: the rollout counts as failed (the old pods keep running)
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }   # start a new pod, wait until it's ready, then stop an old one
+  template:
+    spec:
+      automountServiceAccountToken: false   # our apps never talk to Kubernetes; a stolen token would
+      enableServiceLinks: false             # no REDIS_PORT=tcp://… variables that Spring could take for settings
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

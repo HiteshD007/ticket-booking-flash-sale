@@ -24,3 +24,6 @@ backend/.deployed.json
 *.iml
 .github/modernize/
 .DS_Store
+
+# Written by scripts/k8s.mjs
+k8s/.generated/

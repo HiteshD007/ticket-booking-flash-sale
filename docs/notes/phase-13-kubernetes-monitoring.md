@@ -46,10 +46,29 @@
 | Our own metrics | `BookingMetrics`, `OutboxMetrics`, `ReplicaMetrics`, `CircuitBreakers`, `GatewayCalls` | Checkouts by result, seats sold, revenue, waiting events and their age, open breakers, usable replica. |
 | Trace across RabbitMQ | `outbox.traceparent`, `Outbox`, `OutboxRelay` | The relay is a job and publishes later, so the trace has to be saved with the event. |
 | Less noise | `ObservabilityAutoConfiguration`, `observability.yaml` | Without filters, 36 of 50 traces were single Redis commands from jobs. Health checks would also hide errors in the error rate. |
+| The apps in Kubernetes | `k8s/apps` | One file per service with only its differences; `common-all.yaml` and `common-java.yaml` hold the rest. |
+| What stays outside | `backend/compose.k8s.yaml`, `k8s/apps/outside.yaml` | Same databases and secrets as the Compose deployment, but its own data. The apps find them under the same names as before. |
+| Start script | `backend/scripts/k8s.mjs` | Databases, cluster, secrets, apps, nginx, in the right order. The same command updates or rolls back. |
+| nginx for both worlds | `infra/nginx/upstreams.*.conf` | Only the target differs, so there's one `nginx.conf`. |
+| Visitor addresses | `rate-limit.trusted-proxies` | The ingress is a second proxy. Without this, all visitors would share one rate limit. |
 
 **Checked in the full Compose stack:** one trace runs webhook → gateway → payment → main → notification. Paying gives several traces, because the payment company's webhook starts a new one; the booking id connects them.
 
-**Limits:** SQL statements aren't in the traces (needs one more library).
+**Checked in Kubernetes** (12 users who browse, book and release):
+
+| Test | Result |
+| --- | --- |
+| Killed one main-service and one api-gateway pod | 0 failed requests; Kubernetes started new ones |
+| Replaced every service, four times | 21,591 requests, 0 failed |
+| About 490 requests/s against main-service | 2 → 3 pods after 40 s, 4 after 90 s; back to 2 about 2.5 minutes after the load ended |
+| Calls the network rules forbid (e.g. frontend → main-service) | blocked |
+| Memory for everything, with 4 main-service pods | about 4.5 GB of Docker's 7.6 GB |
+
+**Limits:**
+- SQL statements aren't in the traces (needs one more library).
+- A deployment also triggers the autoscaler, because Java uses a lot of CPU while starting. It scales back by itself.
+- One node: if it fails, everything in the cluster is down.
+- The databases must run before the apps start. `k8s.mjs` takes care of that.
 
 ## Concepts
 
@@ -88,8 +107,51 @@
 **Where:** 100% here.
 **Interview:** head sampling decides at the start: cheap, but misses rare errors. Tail sampling decides at the end and can keep all slow and failed ones, but must hold every trace until then.
 
+### Pod, Deployment, Service, Ingress
+
+**What:** Pod = one running instance. Deployment = "keep N pods of this version running" and replaces them step by step. Service = one stable name and address for pods that come and go. Ingress = the door from outside, routing by path.
+**Where:** `k8s/apps/main-service.yaml`, `ingress.yaml`.
+**Interview:** you describe the wanted state, and controllers keep working towards it. That's why a killed pod comes back without anyone doing anything.
+
+### ConfigMap and Secret
+
+**What:** settings and passwords outside the image, as variables or files.
+**Where:** `kustomization.yaml` (the name contains a hash, so a changed setting replaces the pods); Secrets come from `k8s.mjs`.
+**Interview:** is a Secret encrypted? No, only base64. Access rights and encryption at rest protect it; many teams use an external secret manager.
+
+### Startup, readiness and liveness probes
+
+**What:** startup: still starting, leave it alone. Readiness: may it get requests? Liveness: is it stuck, restart it?
+**Where:** `common-java.yaml`.
+**Interview:** why not check the database in them? With the database down, all pods would be taken out or restarted at once, and that repairs nothing.
+
+### Requests and limits
+
+**What:** request = reserved for the pod, used to choose a node. Limit = the maximum.
+**Where:** `resources` in each file; `-Xmx` in `kustomization.yaml`.
+**Interview:** over the CPU limit a pod is slowed down, over the memory limit it's killed (OOMKilled). Java needs memory besides the heap, so the heap must be clearly smaller than the limit.
+
+### Autoscaling (HPA)
+
+**What:** pods = current pods × current CPU ÷ target CPU, checked every 15 s.
+**Where:** `main-service.yaml`, 2 to 4 pods at 70% of the *requested* CPU.
+**Interview:** what limits scaling? Here the database connections: 4 pods × pool size must fit. And it reacts after the load arrives, so for a sale with a known start you scale up beforehand.
+
+### Network policies
+
+**What:** firewall rules between pods, by label. Without any, every pod reaches every other.
+**Where:** `network-policies.yaml`: closed by default, then one rule per service.
+**Interview:** they need a network plugin that enforces them; with some, the rules exist but do nothing. So test that a forbidden call really fails.
+
+### Pod termination
+
+**What:** Kubernetes sends SIGTERM and removes the pod from the Service *at the same time*, so requests still arrive for a moment.
+**Where:** `preStop: sleep 5`; main-service drains by itself (`DrainBeforeShutdown`).
+**Interview:** same gap as in Phase 12 with Docker. Fix: keep answering for a few seconds, then stop.
+
 ## ⏸ Resume here
 
-Steps 1 and 2 are built, all 176 backend tests pass. Waiting for the user's review and push. PLAN.md items: none complete yet.
+Steps 1 to 5 are built and tested. Steps 3 to 5 wait for the user's review and push. PLAN.md items the user may tick: K8s basics, health probes and resource limits, autoscaling.
+**Not tried yet:** `k8s.mjs up <commit id>` with published images. It needs the images of the commit that contains steps 3 to 5.
 **Pending from Phase 12:** first deployment of published images (demo 17); GitHub ruleset (CI required for `main`); should Dependabot ignore new major Java versions?
-**Next:** step 3 (`k8s/`), which starts with installing k3d (approved).
+**Next:** step 6 (`k8s/monitoring/`: Prometheus, Grafana, Loki, Tempo). Prometheus needs its own network rule to reach the services.

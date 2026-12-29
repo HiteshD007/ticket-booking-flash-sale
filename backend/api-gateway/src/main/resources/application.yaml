@@ -49,6 +49,7 @@ server:
   port: 8000
 
 rate-limit:   # a bucket holds `burst` tokens and gets `per-second` new ones; a request takes `cost`
+  trusted-proxies: 1   # nginx. Too low: everybody shares one limit. Too high: clients can invent their address
   login:     { per-second: 1, burst: 30, cost: 1 }     # per IP
   checkout:  { per-second: 1, burst: 10, cost: 2 }     # per user: 5 at once, then one every 2 s
   user:      { per-second: 20, burst: 40, cost: 1 }    # per user

@@ -1,0 +1,31 @@
+# Two: they share the signing key (a Secret), the sessions (Postgres) and the codes (Redis).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  labels: { runtime: java }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: auth-service } }
+  template:
+    metadata: { labels: { app: auth-service } }
+    spec:
+      containers:
+        - name: app
+          image: auth-service
+          ports: [{ name: http, containerPort: 8081 }]
+          envFrom: [{ configMapRef: { name: auth-service } }]
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }   # others learn a moment later that this pod is leaving; keep answering until then
+          resources:
+            requests: { cpu: 100m, memory: 320Mi }
+            limits: { cpu: "1", memory: 512Mi }
+      volumes:
+        - { name: secrets, secret: { secretName: auth-service } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: auth-service }
+spec:
+  selector: { app: auth-service }
+  ports: [{ name: http, port: 8081, targetPort: http }]

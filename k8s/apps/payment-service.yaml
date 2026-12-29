@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-service
+  labels: { runtime: java }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: payment-service } }
+  template:
+    metadata: { labels: { app: payment-service } }
+    spec:
+      containers:
+        - name: app
+          image: payment-service
+          ports: [{ name: http, containerPort: 8082 }]
+          envFrom: [{ configMapRef: { name: payment-service } }]
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }   # others learn a moment later that this pod is leaving; keep answering until then
+          resources:
+            requests: { cpu: 100m, memory: 320Mi }
+            limits: { cpu: "1", memory: 512Mi }
+      volumes:
+        - { name: secrets, secret: { secretName: payment-service } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: payment-service }
+spec:
+  selector: { app: payment-service }
+  ports: [{ name: http, port: 8082, targetPort: http }]

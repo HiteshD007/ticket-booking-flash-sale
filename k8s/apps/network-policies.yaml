@@ -1,0 +1,66 @@
+# Who may call whom (D-030). In Compose two separate networks did this; in Kubernetes every pod can reach every other
+# one until a policy says otherwise. First everything is closed, then each service opens its port to its callers.
+# Only incoming traffic. Restricting outgoing traffic too would stop a hacked pod from sending data out; a next step.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed-by-default }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: api-gateway }
+spec:
+  podSelector: { matchLabels: { app: api-gateway } }
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+        - podSelector: { matchLabels: { app: frontend } }
+      ports: [{ port: 8000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: frontend }
+spec:
+  podSelector: { matchLabels: { app: frontend } }
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+      ports: [{ port: 3000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: main-service }
+spec:
+  podSelector: { matchLabels: { app: main-service } }
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: api-gateway } }
+      ports: [{ port: 8080 }]
+---
+# The two services fetch the public key for checking tokens.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: auth-service }
+spec:
+  podSelector: { matchLabels: { app: auth-service } }
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: api-gateway } }
+        - podSelector: { matchLabels: { app: main-service } }
+        - podSelector: { matchLabels: { app: payment-service } }
+      ports: [{ port: 8081 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: payment-service }
+spec:
+  podSelector: { matchLabels: { app: payment-service } }
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: api-gateway } }
+        - podSelector: { matchLabels: { app: main-service } }
+      ports: [{ port: 8082 }]

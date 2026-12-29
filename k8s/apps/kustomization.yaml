@@ -1,0 +1,75 @@
+# Everything that runs in the cluster. Look at the result: kubectl kustomize k8s/apps
+# The script adds the image tags (backend/scripts/k8s.mjs) and creates the Secrets, which must not be in git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ticketing
+
+resources:
+  - namespace.yaml
+  - outside.yaml
+  - main-service.yaml
+  - payment-service.yaml
+  - notification-service.yaml
+  - auth-service.yaml
+  - api-gateway.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - network-policies.yaml
+
+# What all pods, or all Java pods, have in common; the files above hold only the differences.
+patches:
+  - path: common-all.yaml
+    target: { kind: Deployment }
+  - path: common-java.yaml
+    target: { kind: Deployment, labelSelector: runtime=java }
+
+# A name gets a hash of its content: a changed setting means a new name, so the pods are replaced. With a fixed name
+# they would keep the old values until somebody restarts them.
+configMapGenerator:
+  - name: main-service
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/ticketing
+      - SPRING_DATASOURCE_USERNAME=main_service
+      - REPLICA_URL=jdbc:postgresql://postgres-replica:5432/ticketing?connectTimeout=2&socketTimeout=5
+      # Postgres allows 97 connections. If everything is replaced at once: 5 x 12 here (4 + 1 new), auth 3 x 5,
+      # payment 2 x 5, notification 2 x 5 = 95.
+      - DB_POOL_SIZE=12
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://auth-service:8081/.well-known/jwks.json
+      - SERVICES_PAYMENT=http://payment-service:8082
+      - SHUTDOWN_DRAIN=5s
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - JAVA_TOOL_OPTIONS=-Xmx320m
+  - name: payment-service
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/payment
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://auth-service:8081/.well-known/jwks.json
+      - PAYMENT_GATEWAY_URL=http://host.docker.internal:9100
+      - PAYMENT_GATEWAY_WEBHOOK_URL=http://host.docker.internal:8090/api/v1/webhooks/payment
+      - PAYMENT_RETURN_URL=http://localhost:8090/booking/{bookingId}?returned=1
+      - JAVA_TOOL_OPTIONS=-Xmx160m
+  - name: notification-service
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/notification
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - JAVA_TOOL_OPTIONS=-Xmx128m
+  - name: auth-service
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/auth
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - JAVA_TOOL_OPTIONS=-Xmx160m
+  - name: api-gateway
+    literals:
+      - SERVICES_AUTH=http://auth-service:8081
+      - SERVICES_PAYMENT=http://payment-service:8082
+      - SERVICES_MAIN=http://main-service:8080
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - RATE_LIMIT_TRUSTED_PROXIES=2   # nginx and the ingress
+      - JAVA_TOOL_OPTIONS=-Xmx160m

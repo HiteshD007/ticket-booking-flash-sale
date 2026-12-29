@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: frontend }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: frontend } }
+  template:
+    metadata: { labels: { app: frontend } }
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: app
+          image: frontend
+          ports: [{ name: http, containerPort: 3000 }]
+          env: [{ name: API_INTERNAL_URL, value: "http://api-gateway:8000" }]
+          readinessProbe: { httpGet: { path: /login, port: http }, periodSeconds: 5, timeoutSeconds: 3 }   # /login needs no backend
+          livenessProbe: { httpGet: { path: /login, port: http }, initialDelaySeconds: 15, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 6 }
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 384Mi }
+          volumeMounts: [{ name: cache, mountPath: /app/.next/cache }]
+      volumes: [{ name: cache, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: frontend }
+spec:
+  selector: { app: frontend }
+  ports: [{ name: http, port: 3000, targetPort: http }]

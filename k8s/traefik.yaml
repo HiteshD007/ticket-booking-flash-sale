@@ -1,0 +1,12 @@
+# k3s brings Traefik as its ingress controller; this changes its settings.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata: { name: traefik, namespace: kube-system }
+spec:
+  valuesContent: |-
+    ports:
+      web:
+        # Keep the X-Forwarded-* headers nginx sends: the rate limits count per visitor address. By default Traefik
+        # drops them, because it can't know who sent them. Nobody but nginx can reach it here (private networks only).
+        forwardedHeaders:
+          trustedIPs: ["10.42.0.0/16", "172.16.0.0/12", "192.168.0.0/16"]

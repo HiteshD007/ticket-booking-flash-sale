@@ -1,0 +1,12 @@
+# The local cluster (D-061): one node, a Docker container that runs k3s. One node saves memory; the price is that
+# losing a node can't be shown.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata: { name: ticketing }
+servers: 1
+image: rancher/k3s:v1.35.5-k3s1
+network: ticketing-k8s_backend   # where Compose runs Postgres, Redis and RabbitMQ
+options:
+  k3d:
+    wait: true
+    disableLoadbalancer: true    # it would spread requests over several nodes; nginx goes straight to the one we have

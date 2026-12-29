@@ -28,11 +28,14 @@ class RateLimitFilter implements GlobalFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final Duration REDIS_PATIENCE = Duration.ofMillis(250);
-    // nginx appends the address it sees to X-Forwarded-For, so only the LAST entry is ours; a client can invent the others.
-    private static final XForwardedRemoteAddressResolver CLIENT_IP = XForwardedRemoteAddressResolver.maxTrustedIndex(1);
 
     private record Rule(String name, RateLimitProperties.Bucket bucket, String client) { }
 
+    /**
+     * Each proxy appends the address it sees to X-Forwarded-For. Counted from the end, only as many entries as we have
+     * proxies are ours; a client can invent the others. nginx alone: 1. With the Kubernetes ingress behind it: 2.
+     */
+    private final XForwardedRemoteAddressResolver clientIp;
     private final RedisRateLimiter limiter;
     private final RateLimitProperties props;
     private final AtomicLong lastWarning = new AtomicLong();
@@ -40,6 +43,7 @@ class RateLimitFilter implements GlobalFilter {
     RateLimitFilter(RedisRateLimiter limiter, RateLimitProperties props) {
         this.limiter = limiter;
         this.props = props;
+        this.clientIp = XForwardedRemoteAddressResolver.maxTrustedIndex(props.trustedProxies());
         register("login", props.login());
         register("checkout", props.checkout());
         register("user", props.user());
@@ -86,8 +90,8 @@ class RateLimitFilter implements GlobalFilter {
         return new Rule("user", props.user(), user);
     }
 
-    private static String ip(ServerWebExchange exchange) {
-        var address = CLIENT_IP.resolve(exchange);
+    private String ip(ServerWebExchange exchange) {
+        var address = clientIp.resolve(exchange);
         return address == null || address.getAddress() == null ? "unknown" : address.getAddress().getHostAddress();
     }
 

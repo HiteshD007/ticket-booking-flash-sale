@@ -1,0 +1,12 @@
+# What stays outside the Kubernetes cluster (D-062): the databases, RabbitMQ, the payment company and nginx as the CDN.
+# On top of compose.yaml and compose.deploy.yaml, so it's the same setup with the same secrets, but its own data.
+# Not by hand: node scripts/k8s.mjs up <commit id>
+
+name: ticketing-k8s
+
+services:
+  cdn:
+    networks: !override [backend]   # the cluster's node is on this network too
+    depends_on: !reset {}           # its backends run in Kubernetes
+    volumes:
+      - ../infra/nginx/upstreams.k8s.conf:/etc/nginx/upstreams.conf:ro
