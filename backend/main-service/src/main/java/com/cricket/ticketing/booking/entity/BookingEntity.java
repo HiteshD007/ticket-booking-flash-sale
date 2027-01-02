@@ -18,6 +18,7 @@ import java.util.UUID;
  *   PENDING_PAYMENT → CONFIRMED   webhook "paid" before expires_at AND the conditional update hits every seat
  *   PENDING_PAYMENT → EXPIRED     expires_at passed (a sweeper job, or a late webhook → auto refund, D-010)
  *   PENDING_PAYMENT → FAILED      payment failed, OR paid but the conditional update hit fewer seats → refund (D-006)
+ *   PENDING_PAYMENT or CONFIRMED → CANCELLED   the match was cancelled; everything paid is refunded (D-067)
  *   CONFIRMED       → CANCELLED   user cancels (F11, later). Refund amount comes from refund_policy_tiers
  * Every other transition is illegal. The methods below enforce that.
  */
@@ -107,6 +108,10 @@ public class BookingEntity {
     public void expire()   { transition(Status.PENDING_PAYMENT, Status.EXPIRED); }
     public void fail()     { transition(Status.PENDING_PAYMENT, Status.FAILED); }
     public void cancel()   { transition(Status.CONFIRMED, Status.CANCELLED); }
+
+    public void matchCancelled() {
+        transition(status == Status.PENDING_PAYMENT ? Status.PENDING_PAYMENT : Status.CONFIRMED, Status.CANCELLED);
+    }
 
     private void transition(Status from, Status to) {
         if (status != from) {   // 409: e.g. cancelling a booking that was never confirmed

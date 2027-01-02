@@ -32,6 +32,6 @@ final class Messages {
     }
 
     static String refund(PaymentRefunded r) {
-        return "We refunded Rs %s for booking %s: it couldn't be confirmed, or was paid twice.".formatted(r.amount().toPlainString(), r.bookingId());
+        return "We refunded Rs %s for booking %s: the match was cancelled, or the booking couldn't be confirmed or was paid twice.".formatted(r.amount().toPlainString(), r.bookingId());
     }
 }

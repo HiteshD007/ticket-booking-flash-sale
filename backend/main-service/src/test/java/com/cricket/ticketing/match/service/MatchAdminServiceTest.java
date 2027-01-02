@@ -45,13 +45,14 @@ class MatchAdminServiceTest {
     StadiumService stadiumService = mock(StadiumService.class);
     SeatInventoryService inventory = mock(SeatInventoryService.class);
     BlockPriceService prices = mock(BlockPriceService.class);
+    MatchBookings bookings = mock(MatchBookings.class);
     MatchAdminService service;
 
     MatchEntity match = new MatchEntity(STADIUM_ID, "Mumbai", "Chennai", NOW.plusSeconds(30 * 86_400));
 
     @BeforeEach
     void setUp() {
-        service = new MatchAdminService(matches, sales, tiers, matchService, stadiumService, inventory, prices,
+        service = new MatchAdminService(matches, sales, tiers, matchService, stadiumService, inventory, prices, bookings, mock(TopMatchesService.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(matchService.getMatch(MATCH_ID)).thenReturn(match);
     }

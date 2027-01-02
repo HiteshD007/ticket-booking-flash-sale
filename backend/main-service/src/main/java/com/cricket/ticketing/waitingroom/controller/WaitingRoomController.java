@@ -1,6 +1,7 @@
 package com.cricket.ticketing.waitingroom.controller;
 
 import com.cricket.ticketing.common.security.CurrentUserId;
+import com.cricket.ticketing.waitingroom.dto.AdminWaitingRoomResponse;
 import com.cricket.ticketing.waitingroom.dto.WaitingRoomInfo;
 import com.cricket.ticketing.waitingroom.dto.WaitingRoomPlace;
 import com.cricket.ticketing.waitingroom.dto.WaitingRoomRequest;
@@ -39,6 +40,11 @@ class WaitingRoomController {
     @GetMapping("/waiting-rooms/{matchId}")
     WaitingRoomPlace place(@CurrentUserId UUID userId, @PathVariable UUID matchId) {
         return service.place(matchId, userId, false);
+    }
+
+    @GetMapping("/admin/matches/{matchId}/waiting-room")
+    AdminWaitingRoomResponse settings(@PathVariable UUID matchId) {
+        return service.settings(matchId);
     }
 
     @PutMapping("/admin/matches/{matchId}/waiting-room")

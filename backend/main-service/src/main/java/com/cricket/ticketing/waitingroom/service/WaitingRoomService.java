@@ -3,6 +3,7 @@ package com.cricket.ticketing.waitingroom.service;
 import com.cricket.ticketing.common.exception.ConflictException;
 import com.cricket.ticketing.common.exception.ServiceUnavailableException;
 import com.cricket.ticketing.match.service.MatchService;
+import com.cricket.ticketing.waitingroom.dto.AdminWaitingRoomResponse;
 import com.cricket.ticketing.waitingroom.dto.WaitingRoomInfo;
 import com.cricket.ticketing.waitingroom.dto.WaitingRoomPlace;
 import com.cricket.ticketing.waitingroom.dto.WaitingRoomPlace.State;
@@ -89,6 +90,11 @@ public class WaitingRoomService {
         } catch (DataAccessException e) {
             log.warn("Couldn't free a waiting room place: {}", e.toString());
         }
+    }
+
+    public AdminWaitingRoomResponse settings(UUID matchId) {
+        return rooms.findById(matchId).map(r -> new AdminWaitingRoomResponse(true, r.getOpensAt(), r.getMaxActive()))
+                .orElse(new AdminWaitingRoomResponse(false, null, null));
     }
 
     /** Changing opensAt or maxActive keeps the queue. */
