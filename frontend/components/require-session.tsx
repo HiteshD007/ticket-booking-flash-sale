@@ -14,8 +14,8 @@ export function RequireSession({ children }: { children: React.ReactNode }) {
   if (status === "loading") return <Skeleton className="mt-6 h-40" />;
   if (status === "signed-in") return children;
   return (
-    <div className="mt-6 space-y-3">
-      <p className="text-muted-foreground">Log in to see your bookings.</p>
+    <div className="mt-6 space-y-4 rounded-xl border bg-card p-6">
+      <p className="text-lg">Log in to see your bookings.</p>
       <Link href={loginUrl(pathname)} className={buttonVariants()}>Log in</Link>
     </div>
   );

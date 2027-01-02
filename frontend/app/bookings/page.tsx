@@ -6,9 +6,9 @@ export const metadata: Metadata = { title: "My bookings" };
 
 export default function BookingsPage() {
   return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight">My bookings</h1>
+    <div className="wrap max-w-4xl py-8 sm:py-12">
+      <h1 className="font-display text-5xl font-bold">My bookings</h1>
       <RequireSession><BookingList /></RequireSession>
-    </>
+    </div>
   );
 }

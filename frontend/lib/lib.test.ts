@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { LayoutBlock, LayoutStand, Sale, Tier } from "@/lib/api/types";
 import { createCheckoutKeys } from "@/lib/checkout-key";
-import { formatCountdown } from "@/lib/format";
+import { formatCountdown, formatDayParts, splitDuration } from "@/lib/format";
 import { placeBlocks, placeSeats } from "@/lib/seats/geometry";
 import { seatPrice } from "@/lib/seats/pricing";
 import { SETTLE_MS, createRecentChanges, reconnectDelay } from "@/lib/seats/live";
@@ -112,4 +112,13 @@ describe("checkout keys", () => {
 
 it("formats the countdown", () => {
   expect([600_000, 61_000, 500, -5].map(formatCountdown)).toEqual(["10:00", "1:01", "0:01", "0:00"]);
+});
+
+it("splits long waits into days, hours, minutes and seconds", () => {
+  expect(splitDuration(((2 * 24 + 3) * 3600 + 4 * 60 + 5) * 1000)).toEqual({ days: 2, hours: 3, minutes: 4, seconds: 5 });
+  expect(splitDuration(-1)).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+});
+
+it("takes the date in India, not in UTC", () => {
+  expect(formatDayParts("2027-03-20T20:00:00Z")).toMatchObject({ weekday: "Sun", day: "21" });
 });

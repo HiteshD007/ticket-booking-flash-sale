@@ -24,15 +24,20 @@ const Seat = memo(function Seat({ seat, rowLabel, block, x, y, status, selected,
     onHover({ ref: { seat, rowLabel, block }, x: r.left + r.width / 2, y: r.top });
   };
   return (
+    <>
     <circle cx={x} cy={y} r={9.5}
       role="checkbox" aria-checked={selected} aria-disabled={!usable} tabIndex={usable ? 0 : -1}
       aria-label={`Row ${rowLabel} seat ${seat.number}, ${selected ? "selected" : STATUS_TEXT[status]}`}
       data-seat={seat.index} data-status={selected ? "selected" : STATUS_TEXT[status]}
-      className={`${selected ? "fill-seat-selected" : STATUS_FILL[status]} ${usable ? "cursor-pointer hover:opacity-75" : "cursor-not-allowed"} ${seat.type === "STANDARD" ? "" : "stroke-foreground stroke-2"} outline-none focus-visible:stroke-ring focus-visible:stroke-4`}
+      className={`${selected ? "fill-seat-selected" : STATUS_FILL[status]} ${usable ? "cursor-pointer hover:fill-seat-selected/70" : "cursor-not-allowed"} ${seat.type === "STANDARD" ? "" : "stroke-foreground stroke-2"} outline-none focus-visible:stroke-ring focus-visible:stroke-4`}
       onClick={() => usable && onToggle(seat.index)}
       onKeyDown={(e) => { if (usable && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onToggle(seat.index); } }}
       onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={() => onHover(null)}
       onFocus={(e) => show(e.currentTarget)} onBlur={() => onHover(null)} />
+    {/* A mark as well as a colour, for people who can't tell the colours apart. */}
+    {selected && <path d={`M${x - 4} ${y}l3 3.2 5.2 -6`} className="pointer-events-none fill-none stroke-white stroke-2" />}
+    {!selected && status === SeatStatus.BOOKED && <path d={`M${x - 3} ${y - 3}l6 6m0 -6l-6 6`} className="pointer-events-none stroke-white stroke-[1.5]" />}
+    </>
   );
 });
 
@@ -44,14 +49,14 @@ export function BlockView({ block, status, selected, onToggle, onHover }: {
   const labelX = width / 2 - 14;
   return (
     <div className="overflow-x-auto">
-      <p className="mb-2 rounded-md bg-pitch py-1 text-center text-xs text-white">Pitch</p>
+      <p className="mx-auto mb-3 max-w-xl rounded-b-[50%] border-b-4 border-white bg-outfield pt-2 pb-4 text-center text-sm font-medium text-white outline outline-border">Pitch this way</p>
       {/* Never shrinks below a tappable size; wide blocks scroll sideways instead. */}
       <svg viewBox={`${-width / 2} 0 ${width} ${height}`} style={{ minWidth: width * 0.8, maxWidth: width * 1.6 }}
            className="mx-auto w-full" role="group" aria-label={`Seats in block ${block.code}`}>
         {rows.map((row) => (
           <g key={row.label}>
             {[-labelX, labelX].map((x) => (
-              <text key={x} x={x} y={row.y} textAnchor="middle" dominantBaseline="middle" className="fill-muted-foreground text-[10px]">{row.label}</text>
+              <text key={x} x={x} y={row.y} textAnchor="middle" dominantBaseline="middle" className="fill-muted-foreground text-[12px] font-semibold">{row.label}</text>
             ))}
             {row.seats.map(({ seat, x }) => seat.active && (
               <Seat key={seat.index} seat={seat} rowLabel={row.label} block={block} x={x} y={row.y}

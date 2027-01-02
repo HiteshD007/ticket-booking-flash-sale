@@ -14,3 +14,17 @@ export function formatCountdown(ms: number): string {
 }
 
 export const titleCase = (s: string) => s.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+const dayParts = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
+/** For the date block on fixtures and tickets. */
+export function formatDayParts(iso: string) {
+  const part = Object.fromEntries(dayParts.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return { weekday: part.weekday ?? "", day: part.day ?? "", month: part.month ?? "" };
+}
+
+/** For waits of hours or days, where m:ss would be unreadable. Never negative. */
+export function splitDuration(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return { days: Math.floor(s / 86_400), hours: Math.floor(s / 3600) % 24, minutes: Math.floor(s / 60) % 60, seconds: s % 60 };
+}

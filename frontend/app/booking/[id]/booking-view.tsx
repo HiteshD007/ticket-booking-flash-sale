@@ -1,17 +1,16 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import Link from "next/link";
 import { toast } from "sonner";
 import { BookingStatusBadge } from "@/components/booking-status-badge";
-import { MatchName } from "@/components/match-name";
+import { MatchName, useMatch } from "@/components/match-name";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api/client";
-import { formatCountdown, formatMoney } from "@/lib/format";
+import { formatCountdown, formatDateTime, formatMoney } from "@/lib/format";
 import { paymentState } from "@/lib/payment-state";
 import { useMillisLeft } from "@/lib/use-millis-left";
 
@@ -32,6 +31,7 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
     refetchInterval: (q) => (booking && paymentState(booking, q.state.data ?? [], returned).unsettled ? 1500 : false),
   });
   const millisLeft = useMillisLeft();
+  const match = useMatch(booking?.matchId);
 
   const pay = useMutation({
     mutationFn: () => api.startPayment(id),
@@ -60,7 +60,7 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
       </Alert>
     );
   }
-  if (!booking) return <Skeleton className="mx-auto h-80 max-w-lg" />;
+  if (!booking) return <Skeleton className="h-96" />;
 
   const pending = booking.status === "PENDING_PAYMENT";
   const canPay = millisLeft(booking.payBy) > 0;
@@ -69,14 +69,13 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
   const { progress, refund } = paymentState(booking, payments, returned);
 
   return (
-    <Card className="mx-auto max-w-lg">
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between gap-2">
-          <MatchName matchId={booking.matchId} />
-          <BookingStatusBadge status={timeUp ? "EXPIRED" : booking.status} />
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <article className="overflow-hidden rounded-2xl border bg-card">
+      <header className="bg-brand px-5 py-6 text-white sm:px-8">
+        <BookingStatusBadge status={timeUp ? "EXPIRED" : booking.status} />
+        <h1 className="mt-3 font-display text-4xl leading-none font-bold text-balance sm:text-5xl"><MatchName matchId={booking.matchId} /></h1>
+        <p className="mt-3 min-h-6 text-white/85">{match && `${formatDateTime(match.startsAt)} · ${match.stadium.name}`}</p>
+      </header>
+      <div className="space-y-5 px-5 py-6 sm:px-8">
         {progress === "confirming" && (
           <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Confirming your seats…</AlertDescription></Alert>
         )}
@@ -103,35 +102,54 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
         )}
         {pending && !timeUp && progress !== "confirming" && (
           canPay
-            ? <p>Pay within <strong className="tabular-nums" data-testid="countdown">{formatCountdown(millisLeft(booking.payBy))}</strong> to keep your seats.</p>
+            ? <PayTimer left={millisLeft(booking.payBy)} total={new Date(booking.payBy).getTime() - new Date(booking.createdAt).getTime()} />
             : <p>It&apos;s too late to start a payment. Your seats are released in <strong className="tabular-nums">{formatCountdown(millisLeft(booking.expiresAt))}</strong>.</p>
         )}
         {(timeUp || booking.status === "EXPIRED") && <p>This booking has ended and the seats were released.</p>}
         {booking.status === "FAILED" && <p>We couldn&apos;t secure these seats.</p>}
-        {booking.status === "CONFIRMED" && <p>You&apos;re going! Your seats are booked.</p>}
-        <ul className="space-y-1 text-sm">
+        {booking.status === "CONFIRMED" && <p className="text-lg"><strong className="font-display text-3xl font-bold">You&apos;re going!</strong><br />Your seats are booked.</p>}
+        <ul className="divide-y border-t">
           {booking.seats.map((s) => (
-            <li key={s.seatIndex} className="flex justify-between">
-              <span>{s.standName} · Block {s.blockCode} · Row {s.rowLabel} · Seat {s.seatNumber}</span>
-              <span className="tabular-nums">{formatMoney(s.price)}</span>
+            <li key={s.seatIndex} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 py-4">
+              <dl className="flex gap-5 sm:gap-8">
+                {[["Stand", s.standName], ["Block", s.blockCode], ["Row", s.rowLabel], ["Seat", s.seatNumber]].map(([name, value]) => (
+                  <div key={name}><dt className="text-sm text-muted-foreground">{name}</dt><dd className="font-display text-2xl leading-tight font-bold sm:text-3xl">{value}</dd></div>
+                ))}
+              </dl>
+              <span className="text-lg font-medium tabular-nums">{formatMoney(s.price)}</span>
             </li>
           ))}
         </ul>
-        <Separator />
-        <p className="flex justify-between font-medium"><span>Total</span><span className="tabular-nums">{formatMoney(booking.totalAmount)}</span></p>
-      </CardContent>
-      <CardFooter className="gap-2">
+      </div>
+      {/* The tear-off line: two notches in the page colour over a dashed rule. */}
+      <div className="relative border-t-2 border-dashed border-input before:absolute before:-top-3 before:-left-3 before:size-6 before:rounded-full before:border before:border-border before:bg-background after:absolute after:-top-3 after:-right-3 after:size-6 after:rounded-full after:border after:border-border after:bg-background" />
+      <footer className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-6 sm:px-8">
+        <p><span className="text-sm text-muted-foreground">Total</span><br /><span className="font-display text-4xl leading-none font-bold tabular-nums">{formatMoney(booking.totalAmount)}</span></p>
+        <div className="flex flex-wrap gap-3">
         {progress === "confirming" ? null : pending && !timeUp ? (
           <>
-            <Button disabled={busy || !canPay} onClick={() => pay.mutate()}>{pay.isPending ? "Opening…" : progress === "checking" ? "Continue paying" : `Pay ${formatMoney(booking.totalAmount)}`}</Button>
-            <Button variant="outline" disabled={busy} onClick={() => cancel.mutate()}>Release seats</Button>
+            <Button size="lg" disabled={busy || !canPay} onClick={() => pay.mutate()}>{pay.isPending ? "Opening…" : progress === "checking" ? "Continue paying" : `Pay ${formatMoney(booking.totalAmount)}`}</Button>
+            <Button size="lg" variant="outline" disabled={busy} onClick={() => cancel.mutate()}>Release seats</Button>
           </>
         ) : booking.status === "CONFIRMED" ? (
-          <Link href="/bookings" className={buttonVariants({ variant: "outline" })}>My bookings</Link>
+          <Link href="/bookings" className={cn(buttonVariants({ size: "lg", variant: "outline" }))}>My bookings</Link>
         ) : (
-          <Link href={`/match/${booking.matchId}`} className={buttonVariants()}>Choose seats again</Link>
+          <Link href={`/match/${booking.matchId}`} className={buttonVariants({ size: "lg" })}>Choose seats again</Link>
         )}
-      </CardFooter>
-    </Card>
+        </div>
+      </footer>
+    </article>
+  );
+}
+
+function PayTimer({ left, total }: { left: number; total: number }) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-x-6">
+        <p className="text-lg">Pay in time to keep your seats.</p>
+        <p><strong className="font-display text-6xl leading-none font-bold text-sale tabular-nums" data-testid="countdown">{formatCountdown(left)}</strong> left</p>
+      </div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-sale" style={{ width: `${Math.min(100, Math.max(0, (left / total) * 100))}%` }} /></div>
+    </div>
   );
 }

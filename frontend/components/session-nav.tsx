@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
@@ -11,14 +12,14 @@ import { loginUrl, safeNext } from "@/lib/login-redirect";
 export function SessionNav() {
   const { status, user } = useSession();
   const pathname = usePathname();
-  if (status === "loading") return <span className="h-7" />;
+  if (status === "loading") return <span className="h-8 w-16" />;
   if (status === "signed-out") {
-    return <Link href={loginUrl(pathname === "/login" ? "/" : safeNext(pathname))} className={buttonVariants({ size: "sm" })}>Log in</Link>;
+    return <Link href={loginUrl(pathname === "/login" ? "/" : safeNext(pathname))} className={cn(buttonVariants({ size: "sm" }), "bg-white text-brand hover:bg-white/85")}>Log in</Link>;
   }
   return (
     <>
-      {user && <span className="hidden text-sm text-muted-foreground sm:inline">{user.name ?? user.phone}</span>}
-      <Button variant="outline" size="sm" onClick={() => logOut().catch((e: Error) => toast.error(e.message))}>Log out</Button>
+      {user && <span className="hidden text-sm text-white/75 md:inline">{user.name ?? user.phone}</span>}
+      <Button variant="ghost" size="sm" className="border-white/40 text-white hover:bg-white/15 hover:text-white" onClick={() => logOut().catch((e: Error) => toast.error(e.message))}>Log out</Button>
     </>
   );
 }

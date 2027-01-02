@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { GroundArt } from "@/components/ground-art";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,23 +34,25 @@ export function LoginForm({ next }: { next: string }) {
   const error = verify.error ?? send.error;
 
   return (
-    <Card className="mx-auto max-w-sm">
+    <section className="relative isolate overflow-hidden bg-brand min-h-[calc(100svh-4rem)] px-4 py-10 sm:py-24">
+    <GroundArt className="absolute inset-x-0 bottom-0 -z-10 h-full w-full" />
+    <Card className="mx-auto max-w-md py-6 shadow-2xl [--card-spacing:--spacing(6)]">
       <CardHeader>
-        <CardTitle><h1>{sent ? "Enter the code" : "Log in or sign up"}</h1></CardTitle>
-        <CardDescription>{sent ? `We sent a 6-digit code to ${phone}.` : "We'll send a code to your phone. No password needed."}</CardDescription>
+        <CardTitle className="text-4xl leading-tight font-bold"><h1>{sent ? "Enter the code" : "Log in or sign up"}</h1></CardTitle>
+        <CardDescription className="text-base">{sent ? `We sent a 6-digit code to ${phone}.` : "We'll send a code to your phone. No password needed."}</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); send.reset(); verify.reset(); step.mutate(); }}>
           {sent ? (
             <div className="space-y-2">
               <Label htmlFor="code">Code</Label>
-              <Input id="code" key="code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              <Input id="code" key="code" className="h-14 text-center font-display text-3xl tracking-[0.3em] md:text-3xl" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                      inputMode="numeric" autoComplete="one-time-code" autoFocus required minLength={6} aria-invalid={!!error} aria-describedby="login-error" />
             </div>
           ) : (
             <div className="space-y-2">
               <Label htmlFor="phone">Phone number</Label>
-              <Input id="phone" key="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210"
+              <Input id="phone" key="phone" className="h-12 text-lg md:text-lg" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210"
                      autoComplete="tel" autoFocus required aria-invalid={!!error} aria-describedby="login-error" />
             </div>
           )}
@@ -66,5 +69,6 @@ export function LoginForm({ next }: { next: string }) {
         </form>
       </CardContent>
     </Card>
+    </section>
   );
 }

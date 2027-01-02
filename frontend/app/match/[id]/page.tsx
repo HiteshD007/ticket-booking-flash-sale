@@ -1,5 +1,8 @@
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SaleCountdown } from "@/components/sale-countdown";
 import { SeatPicker } from "@/components/seat-map/seat-picker";
 import { WaitingRoom } from "@/components/waiting-room";
 import { ApiError, api } from "@/lib/api/client";
@@ -25,11 +28,27 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function MatchPage({ params }: Props) {
   const match = await loadMatch((await params).id);
+  // Open sales are shown by the seat map, which reloads them every 10 s; this page can be a minute old.
+  const nextSale = match.sales.some((s) => s.openNow) ? undefined
+    : match.sales.filter((s) => new Date(s.startsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{match.homeTeam} vs {match.awayTeam}</h1>
-      <p className="mt-1 text-muted-foreground">{formatDateTime(match.startsAt)} · {match.stadium.name}</p>
-      <WaitingRoom matchId={match.id}><SeatPicker match={match} /></WaitingRoom>
+      <section className="bg-brand text-white">
+        <div className="wrap flex flex-wrap items-end justify-between gap-x-10 gap-y-6 pt-4 pb-8">
+          <div>
+            <Link href="/" className="inline-flex items-center gap-1 text-sm text-white/80 hover:text-white"><ArrowLeft aria-hidden="true" className="size-4" />All matches</Link>
+            <h1 className="mt-3 font-display text-5xl leading-none font-bold text-balance sm:text-6xl">{match.homeTeam} vs {match.awayTeam}</h1>
+            <p className="mt-3 text-white/85">{formatDateTime(match.startsAt)} · {match.stadium.name}</p>
+          </div>
+          {nextSale && (
+            <div>
+              <p className="mb-2 text-sm font-medium">{nextSale.discountPercent}% off, starting in</p>
+              <SaleCountdown at={nextSale.startsAt} />
+            </div>
+          )}
+        </div>
+      </section>
+      <div className="wrap"><WaitingRoom matchId={match.id}><SeatPicker match={match} /></WaitingRoom></div>
     </>
   );
 }
