@@ -74,7 +74,18 @@ public class SeatHoldService {
     public void release(Map<UUID, List<UUID>> matchSeatIdsByBooking) {
         if (matchSeatIdsByBooking.isEmpty()) return;
         matchSeats.releaseByBookings(matchSeatIdsByBooking.keySet());
+        endHolds(matchSeatIdsByBooking);
+    }
 
+    /** Like release, but BOOKED seats become free too. Only for bookings that are being cancelled. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancel(Map<UUID, List<UUID>> matchSeatIdsByBooking) {
+        if (matchSeatIdsByBooking.isEmpty()) return;
+        matchSeats.freeByBookings(matchSeatIdsByBooking.keySet());
+        endHolds(matchSeatIdsByBooking);
+    }
+
+    private void endHolds(Map<UUID, List<UUID>> matchSeatIdsByBooking) {
         List<UUID> allIds = matchSeatIdsByBooking.values().stream().flatMap(List::stream).distinct().toList();
         if (allIds.isEmpty()) return;
         Map<UUID, SeatStateRow> states = matchSeats.findStates(allIds).stream()   // status as of after the release above

@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface MatchSeatRepository extends JpaRepository<MatchSeatEntity, UUID> {
@@ -48,6 +49,10 @@ public interface MatchSeatRepository extends JpaRepository<MatchSeatEntity, UUID
             SELECT EXISTS (SELECT 1 FROM match_seats ms JOIN seats s ON s.id = ms.seat_id WHERE s.stadium_id = :stadiumId)
             """, nativeQuery = true)
     boolean existsForStadium(@Param("stadiumId") UUID stadiumId);
+
+    /** The same for every stadium at once. */
+    @Query(value = "SELECT DISTINCT s.stadium_id FROM match_seats ms JOIN seats s ON s.id = ms.seat_id", nativeQuery = true)
+    Set<UUID> findStadiumIdsWithMatches();
 
     /**
      * Conditional update: only seats in the expected `from` state change. A BOOKED seat is never
@@ -137,6 +142,14 @@ public interface MatchSeatRepository extends JpaRepository<MatchSeatEntity, UUID
             WHERE booking_id IN (:bookingIds) AND status = 'HELD'
             """, nativeQuery = true)
     int releaseByBookings(@Param("bookingIds") Collection<UUID> bookingIds);
+
+    /** The match is cancelled: sold seats go back too. */
+    @Modifying
+    @Query(value = """
+            UPDATE match_seats SET status = 'AVAILABLE', booking_id = NULL, version = version + 1
+            WHERE booking_id IN (:bookingIds)
+            """, nativeQuery = true)
+    int freeByBookings(@Param("bookingIds") Collection<UUID> bookingIds);
 
     /**
      * D-006: the final guard against double booking. Takes seats that are AVAILABLE (the hold is in Redis)

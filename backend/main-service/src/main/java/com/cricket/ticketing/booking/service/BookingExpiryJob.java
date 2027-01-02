@@ -10,8 +10,11 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.IntSupplier;
 
 /**
+ * Ends bookings that can't go on: unpaid too long (R2), or the match was cancelled (D-067).
+ *
  * R2: expires checkouts nobody paid for. Runs every 5 s. Redis holds free their seats on time by TTL, so
  * this mostly updates booking rows and announces the freed seats; Postgres holds are also released here,
  * up to ~5 s late. Either way confirm() itself refuses an expired booking (D-010).
@@ -52,14 +55,19 @@ class BookingExpiryJob {
     }
 
     private void sweep() {
+        int expired = inBatches(writer::expireBatch);
+        if (expired > 0) log.info("Expired {} unpaid bookings and released their seats", expired);
+        int cancelled = inBatches(writer::cancelBatch);
+        if (cancelled > 0) log.info("Cancelled {} bookings of cancelled matches", cancelled);
+    }
+
+    private static int inBatches(IntSupplier batch) {
         int total = 0;
         int n;
         do {
-            n = writer.expireBatch();   // one short transaction per batch
+            n = batch.getAsInt();   // one short transaction per batch
             total += n;
         } while (n > 0 && total < 10_000);   // cap per run so one run can't loop forever
-        if (total > 0) {
-            log.info("Expired {} unpaid bookings and released their seats", total);
-        }
+        return total;
     }
 }

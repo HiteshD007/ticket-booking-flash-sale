@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -137,7 +138,7 @@ class BookingWriter {
         }
     }
 
-    enum RejectReason { UNKNOWN_BOOKING, WRONG_AMOUNT, ALREADY_PAID, EXPIRED, SEATS_LOST }
+    enum RejectReason { UNKNOWN_BOOKING, WRONG_AMOUNT, ALREADY_PAID, EXPIRED, SEATS_LOST, MATCH_CANCELLED }
 
     /** For payment-service, which then refunds. */
     record BookingRejected(UUID bookingId, UUID paymentId, RejectReason reason) { }
@@ -173,6 +174,7 @@ class BookingWriter {
                 yield Optional.empty();
             }
             case FAILED -> Optional.of(RejectReason.SEATS_LOST);
+            case CANCELLED -> Optional.of(RejectReason.MATCH_CANCELLED);   // paid while the match was being cancelled
             default -> Optional.of(RejectReason.EXPIRED);   // also released by the user while paying
         };
     }
@@ -228,6 +230,26 @@ class BookingWriter {
         bookings.markExpired(ids, now);
         seatHolds.release(bookings.findSeatIds(ids).stream().collect(Collectors.groupingBy(
                 BookedSeatRow::bookingId, Collectors.mapping(BookedSeatRow::matchSeatId, Collectors.toList()))));
+        return ids.size();
+    }
+
+    /**
+     * One batch of bookings whose match was cancelled (D-067). Paid ones send their payment back with the same event
+     * as a payment that couldn't be used, so payment-service needs no new code. The refund is always the full amount.
+     */
+    @Transactional
+    int cancelBatch() {
+        List<UUID> ids = bookings.lockLiveOfCancelledMatches(props.expiryBatchSize());
+        if (ids.isEmpty()) return 0;
+        Map<UUID, List<UUID>> seats = new HashMap<>();
+        for (BookingEntity b : bookings.findAllById(ids)) {
+            if (b.getPaymentId() != null) {
+                outbox.publish("booking.rejected", new BookingRejected(b.getId(), b.getPaymentId(), RejectReason.MATCH_CANCELLED));
+            }
+            b.matchCancelled();
+            seats.putAll(seatIds(b));
+        }
+        seatHolds.cancel(seats);
         return ids.size();
     }
 

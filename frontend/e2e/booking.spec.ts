@@ -22,7 +22,7 @@ async function someoneElse(baseURL: string | undefined) {
 }
 
 async function openBlock(page: Page, name: RegExp) {
-  await page.goto("/");
+  await page.goto("/matches"); // the home page shows only some of them
   await page.locator(`a[href="/match/${MATCH}"]`).click();
   await page.getByRole("button", { name }).first().click();
 }

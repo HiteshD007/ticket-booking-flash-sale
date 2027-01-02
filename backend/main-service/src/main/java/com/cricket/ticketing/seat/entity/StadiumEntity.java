@@ -47,6 +47,13 @@ public class StadiumEntity {
     public int getTotalCapacity() { return totalCapacity; }
     public int getLayoutVersion() { return layoutVersion; }
 
+    public void update(String name, String country, String state) {
+        if (!name.equals(this.name)) layoutVersion++;   // the layout response contains the name and is cached for a year
+        this.name = name;
+        this.country = country;
+        this.state = state;
+    }
+
     public void onLayoutImported(int activeSeatCount) {
         this.totalCapacity = activeSeatCount;
         this.layoutVersion++;

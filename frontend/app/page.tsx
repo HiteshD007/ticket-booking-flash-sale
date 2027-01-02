@@ -2,14 +2,16 @@ import { ArrowRight } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
 import { connection } from "next/server";
-import { DateBlock } from "@/components/date-block";
+import { FixtureCard } from "@/components/fixture-card";
 import { GroundArt } from "@/components/ground-art";
 import { SaleCountdown } from "@/components/sale-countdown";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import type { MatchListItem } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
+import { atSameTime } from "@/lib/matches";
+
+const MORE = 6; // the full list is on /matches
 
 const RULES = [
   ["Up to 6 seats", "per person for each match"],
@@ -27,12 +29,14 @@ export default async function HomePage() {
   ]);
   const soldById = new Map(top.map((t) => [t.match.id, t.seatsSold]));
   // An open sale is why most people come; otherwise the next match.
-  const featured = matches.items.find((m) => m.openDiscountPercent > 0) ?? matches.items[0];
-  const others = matches.items.filter((m) => m !== featured);
+  const featured = matches.find((m) => m.openDiscountPercent > 0) ?? matches[0];
+  // People can only go to one of them, so none gets the big banner.
+  const together = featured ? atSameTime(matches, featured) : [];
+  const others = matches.filter((m) => !together.includes(m));
 
   return (
     <>
-      {featured ? <Hero match={featured} sold={soldById.get(featured.id)} /> : (
+      {together.length > 1 ? <SameTime matches={together} soldById={soldById} /> : featured ? <Hero match={featured} sold={soldById.get(featured.id)} /> : (
         <section className="bg-brand text-white">
           <div className="wrap py-20">
             <h1 className="font-display text-5xl font-bold">No matches scheduled yet</h1>
@@ -50,13 +54,29 @@ export default async function HomePage() {
       </dl>
       {others.length > 0 && (
         <section className="wrap pt-6">
-          <h2 className="font-display text-3xl font-bold">More matches</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="font-display text-3xl font-bold">More matches</h2>
+            <Link href="/matches" className="font-medium underline underline-offset-4">See all {matches.length} matches</Link>
+          </div>
           <ul className="mt-5 grid gap-4 lg:grid-cols-2">
-            {others.map((m) => <li key={m.id}><Fixture match={m} sold={soldById.get(m.id)} /></li>)}
+            {others.slice(0, MORE).map((m) => <li key={m.id}><FixtureCard match={m} sold={soldById.get(m.id)} /></li>)}
           </ul>
         </section>
       )}
     </>
+  );
+}
+
+function SameTime({ matches, soldById }: { matches: MatchListItem[]; soldById: Map<string, number> }) {
+  return (
+    <section className="relative isolate overflow-hidden bg-brand text-white">
+      <GroundArt className="h-44 w-full sm:h-56 lg:absolute lg:inset-y-0 lg:right-0 lg:-z-10 lg:h-full lg:w-[56%] lg:opacity-40" />
+      <div className="wrap pt-6 pb-12 lg:py-16">
+        <h1 className="font-display text-6xl leading-[0.95] font-bold text-balance sm:text-7xl">Which match is yours?</h1>
+        <p className="mt-4 max-w-xl text-lg text-white/85">{matches.length} matches are on at the same time. Pick the one you want to see.</p>
+        <ul className="mt-8 grid gap-4 md:grid-cols-2">{matches.map((m) => <li key={m.id}><FixtureCard match={m} sold={soldById.get(m.id)} /></li>)}</ul>
+      </div>
+    </section>
   );
 }
 
@@ -82,24 +102,5 @@ function Hero({ match: m, sold }: { match: MatchListItem; sold?: number }) {
         </div>
       </div>
     </section>
-  );
-}
-
-function Fixture({ match: m, sold }: { match: MatchListItem; sold?: number }) {
-  return (
-    <Link href={`/match/${m.id}`} className="group flex h-full items-center gap-4 rounded-xl border bg-card p-4 transition-colors outline-none hover:border-brand focus-visible:ring-3 focus-visible:ring-ring/50">
-      <DateBlock iso={m.startsAt} />
-      <div className="min-w-0 flex-1">
-        <h3 className="font-display text-2xl leading-tight font-bold">{m.homeTeam} vs {m.awayTeam}</h3>
-        <p className="text-sm text-muted-foreground">{formatDateTime(m.startsAt)} · {m.stadiumName}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm empty:hidden">
-          {m.openDiscountPercent > 0
-            ? <Badge className="h-6 bg-sale text-white">Up to {m.openDiscountPercent}% off now</Badge>
-            : m.nextSaleStartsAt && <span>Sale starts {formatDateTime(m.nextSaleStartsAt)}</span>}
-          {sold !== undefined && <Badge variant="secondary" className="h-6">Top seller · {sold.toLocaleString("en-IN")} sold</Badge>}
-        </div>
-      </div>
-      <ArrowRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground transition-transform motion-safe:group-hover:translate-x-1" />
-    </Link>
   );
 }

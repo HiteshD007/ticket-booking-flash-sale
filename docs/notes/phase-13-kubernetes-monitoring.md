@@ -70,7 +70,53 @@
 - One node: if it fails, everything in the cluster is down.
 - The databases must run before the apps start. `k8s.mjs` takes care of that.
 
+## Side step: admin pages (approved and built 2027-01-02)
+
+Not part of Phase 13; asked for before the interviews.
+
+### Plan as approved
+
+| | Create | View | Edit | Remove |
+| --- | --- | --- | --- | --- |
+| **Stadiums** | Name, location, stands, blocks, rows and seats | List and seat map preview | Name and location any time; layout only until its first match | Only if it has no matches |
+| **Matches** | Stadium, teams, time, prices | List, seats sold, revenue | Prices any time; teams and time until the first booking | Delete if never booked, otherwise **cancel** |
+| **Flash sales** | Whole stadium or chosen blocks | Upcoming, open and ended | Name, discount, times, blocks | Delete; an open sale ends at once |
+| **Waiting room** | Turn on | Current settings | Opening time, number of shoppers | Turn off |
+| **Refund policy** | Set tiers | Current tiers | Replace tiers | – |
+
+Customers: a `/matches` page with every upcoming match by day, search and an "On sale now" filter. Matches at the same time are shown equally on the home page. Cancelled matches leave the lists.
+
+Rules: D-067 (cancel = 100% refund, in the background), D-068 (booked matches are never deleted), D-069 (4 hours between matches in one stadium). Sale and price edits never change existing bookings.
+
+**Not included:** managing users, picking single seats for a sale, a message to customers about the cancellation itself (they do get the refund message), customers cancelling their own bookings (F11).
+
+### Built, and why this way
+
+- **Cancel** only sets the match's status. `BookingExpiryJob` then asks the database for live bookings of cancelled matches, 100 at a time. So a crash, or a checkout that finishes just after the cancellation, needs no special handling.
+- **The refund reuses `booking.rejected`** (reason `MATCH_CANCELLED`): payment-service needed no change.
+- **Edit and delete lock the match row with `FOR UPDATE`.** A new booking's foreign key check waits for that lock. Hibernate's `PESSIMISTIC_WRITE` isn't enough: on Postgres it becomes `FOR NO KEY UPDATE`, which lets the foreign key check through.
+- **`MatchBookings` interface** in the match module, implemented by booking: match must ask "is it booked?", but the dependency still points booking → match.
+- **Admin pages read uncached `/admin/**` endpoints.** The public ones are cached for 60 s, so a saved change would seem lost.
+
 ## Concepts
+
+### Dependency inversion between modules
+
+**What:** the module that needs an answer defines the interface; the module that knows the answer implements it. So the dependency doesn't turn around.
+**Here:** `match/service/MatchBookings.java`, implemented by `booking/service/MatchBookingsLookup.java`.
+**Interview angles:** how do you avoid circular dependencies between modules? What would this become if booking were its own service? (An HTTP call, or a local copy kept up to date by events.)
+
+### Row lock modes in Postgres
+
+**What:** a foreign key check takes `FOR KEY SHARE` on the parent row. Only `FOR UPDATE` blocks it; `FOR NO KEY UPDATE` doesn't.
+**Here:** `MatchRepository.lock`, tested in `MatchCancellationTest.deleteWaitsForARunningCheckout`.
+**Interview angles:** how do you stop a booking from slipping in between "never booked" and the delete? Why not just rely on the foreign key? (It does protect the data, but the admin would get an unclear error.)
+
+### Level-triggered background work
+
+**What:** the job asks "what still needs doing?" each run, instead of reacting once to an event that can be lost.
+**Here:** `BookingRepository.lockLiveOfCancelledMatches`. Kubernetes controllers work the same way.
+**Interview angles:** what happens if the server dies halfway through 10,000 refunds? Why batches? Why `SKIP LOCKED`?
 
 ### The three signals
 
@@ -150,6 +196,8 @@
 **Interview:** same gap as in Phase 12 with Docker. Fix: keep answering for a few seconds, then stop.
 
 ## ⏸ Resume here
+
+**Admin side step:** built on `admin-ui`; the user opens the pull request and merges it. Open: CI on that PR is the first full-stack run of all browser tests, including "a paid ticket for a cancelled match is refunded" and the booking tests that now start from `/matches`. If one fails, fix that first.
 
 Steps 1 to 5 are built, tested and pushed (`afadb14`). PLAN.md items the user may tick: K8s basics, health probes and resource limits, autoscaling.
 **Not tried yet:** `k8s.mjs up <commit id>` with published images. Try it with `afadb14` (full commit id) once CI has published its images.

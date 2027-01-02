@@ -96,6 +96,7 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
             <AlertTitle>{refund === "done" ? "Payment refunded" : "Your refund is on its way"}</AlertTitle>
             <AlertDescription>
               {booking.status === "CONFIRMED" ? "This booking was paid twice. The extra payment goes back to you."
+                : booking.status === "CANCELLED" ? "The match was cancelled. You get back everything you paid."
                 : "Your payment came too late to keep the seats, so the money goes back to you."}
             </AlertDescription>
           </Alert>
@@ -106,6 +107,7 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
             : <p>It&apos;s too late to start a payment. Your seats are released in <strong className="tabular-nums">{formatCountdown(millisLeft(booking.expiresAt))}</strong>.</p>
         )}
         {(timeUp || booking.status === "EXPIRED") && <p>This booking has ended and the seats were released.</p>}
+        {booking.status === "CANCELLED" && <p className="text-lg"><strong className="font-display text-3xl font-bold">This match was cancelled</strong><br />These tickets are no longer valid.</p>}
         {booking.status === "FAILED" && <p>We couldn&apos;t secure these seats.</p>}
         {booking.status === "CONFIRMED" && <p className="text-lg"><strong className="font-display text-3xl font-bold">You&apos;re going!</strong><br />Your seats are booked.</p>}
         <ul className="divide-y border-t">
@@ -133,6 +135,8 @@ export function BookingView({ id, returned }: { id: string; returned: boolean })
           </>
         ) : booking.status === "CONFIRMED" ? (
           <Link href="/bookings" className={cn(buttonVariants({ size: "lg", variant: "outline" }))}>My bookings</Link>
+        ) : booking.status === "CANCELLED" ? (
+          <Link href="/matches" className={buttonVariants({ size: "lg" })}>Find another match</Link>
         ) : (
           <Link href={`/match/${booking.matchId}`} className={buttonVariants({ size: "lg" })}>Choose seats again</Link>
         )}

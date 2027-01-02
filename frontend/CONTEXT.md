@@ -6,7 +6,8 @@
 
 - **Current phase:** 12 built (here: Biome lint, image without npm, health check), waiting for review.
 - Build logs and concepts: `../docs/notes/phase-5-frontend.md`, `phase-6-realtime.md`, `phase-7-microservices.md`, `phase-8-queues-payments.md`, `phase-9-rate-limiting-waiting-room.md`.
-- **UI redesign** (2027-01-02): built; 7 browser tests pass against the Docker stack.
+- **UI redesign** (2027-01-02): built.
+- **Admin pages and `/matches`** (2027-01-02): built. `e2e/admin.spec.ts`: the admin and search tests passed against main-service on test containers; the paid-refund test still needs a run on the full stack.
 - `prototype/seat-map.html` is the old throwaway mock; nothing uses it.
 
 ## Versions
@@ -25,6 +26,9 @@
 | Route | Purpose | Rendering |
 | --- | --- | --- |
 | `/` | upcoming matches, venue, sale status, top sellers | server, data shared 60 s |
+| `/matches` | every upcoming match by day, search, "On sale now" | server page (data shared 60 s) + client filter |
+| `/admin`, `/admin/matches/new`, `/admin/matches/[id]` | matches: list, create, edit, sales, prices, waiting room, refund policy, stats, cancel or delete | client, role ADMIN |
+| `/admin/stadiums`, `/new`, `/[id]` | stadiums and their layout, with a map preview | client, role ADMIN |
 | `/match/[id]` | waiting room if the match has one, then seat map, selection, checkout | server page + client `WaitingRoom` → `SeatPicker` |
 | `/login?next=` | phone → code; back to `next` | client form |
 | `/booking/[id]` | countdown, pay, payment and refund state, release. `?returned=1` = back from the pay page | client |
@@ -40,6 +44,9 @@ components/seat-map/    seat-picker (state, checkout) → stadium-overview (bloc
 lib/api/                types, client, session (tokens): the ONLY place with URLs and headers
 lib/seats/              status decode, price, geometry (pure, unit-tested); live.ts = WebSocket hook
 components/waiting-room.tsx  join → position → seat map with the time left; timing in lib/waiting-room.ts
+components/admin/       admin pages; use-admin.ts = a write + reload of every ["admin", …] query
+lib/api/admin.ts        admin requests
+lib/stadium-draft.ts    the stadium form's numbers ↔ the API's layout · lib/matches.ts = group, search, same time
 lib/checkout-key.ts     when to reuse an idempotency key
 e2e/                    Playwright
 ../infra/nginx/         CDN stand-in
@@ -57,7 +64,10 @@ e2e/                    Playwright
 - **Waiting room:** the page only guides; the server refuses checkout (`NOT_ADMITTED`). It must keep polling in the background, or an admitted user loses the place after 90 s.
 - **Look:** light theme only. Navy (`brand`) = bands and main buttons, red (`sale`) = only sales and running clocks, green = free seats. `font-display` (Barlow Condensed) for names, prices and timers. Pages set their own width with `wrap`, so bands can run edge to edge.
 - Changing colours of a link styled with `buttonVariants(…)`: wrap it in `cn(…)`, or the original colour can win.
-- The home page links to each match once; the browser tests rely on that.
+- `/matches` links to each match once; the browser tests rely on that. The home page shows at most 6 besides the top ones.
+- **Admin log-in (dev):** +919000000001, code `000000`. `RequireAdmin` is only for a friendly page; the server checks the role.
+- Admin pages read `/admin/**`, never the public URLs: those are cached, so a change would seem lost. Customers see a new match after 1–2 minutes.
+- Times in admin forms are India time (`toIstInput` / `fromIstInput`), whatever the laptop's zone is.
 - Fonts are downloaded during `npm run build`, so the build needs internet.
 - Seat colours are theme variables in `globals.css` (`--seat-*`).
 - E2E creates a new user per run and needs the fixed OTP `000000` (set in Compose). Each run keeps 2 booked seats.

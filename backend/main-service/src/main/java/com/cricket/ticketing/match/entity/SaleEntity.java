@@ -66,6 +66,12 @@ public class SaleEntity {
     public SaleEntity(MatchEntity match, String name, Instant startsAt, Instant endsAt, int discountPercent,
                       Scope scope, Set<UUID> blockIds, Set<Integer> seatIndexes) {
         this.match = match;
+        update(name, startsAt, endsAt, discountPercent, scope, blockIds, seatIndexes);
+    }
+
+    /** Bookings keep the price they were made at; only new checkouts see the change. */
+    public final void update(String name, Instant startsAt, Instant endsAt, int discountPercent,
+                             Scope scope, Set<UUID> blockIds, Set<Integer> seatIndexes) {
         this.name = name;
         this.startsAt = startsAt;
         this.endsAt = endsAt;

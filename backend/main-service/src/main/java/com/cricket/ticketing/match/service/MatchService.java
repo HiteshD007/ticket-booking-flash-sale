@@ -60,11 +60,21 @@ public class MatchService {
     /** Upcoming scheduled matches, soonest first (F2). `from` defaults to now. */
     @FromReplica
     public PageResponse<MatchListItem> listUpcoming(Instant from, int page, int size) {
-        Instant now = clock.instant();
-        Instant start = from != null ? from : now;
+        Instant start = from != null ? from : clock.instant();
         var pageable = PageRequest.of(page, size, Sort.by("startsAt").ascending());
-        Page<MatchEntity> found = matches.findByStatusAndStartsAtGreaterThanEqual(MatchEntity.Status.SCHEDULED, start, pageable);
+        return listItems(matches.findByStatusAndStartsAtGreaterThanEqual(MatchEntity.Status.SCHEDULED, start, pageable));
+    }
 
+    /** For the admin: cancelled ones too, and from the primary, so a change shows at once. */
+    public PageResponse<MatchListItem> listForAdmin(boolean past, int page, int size) {
+        Instant now = clock.instant();
+        Sort byStart = Sort.by("startsAt");
+        return listItems(past ? matches.findByStartsAtLessThan(now, PageRequest.of(page, size, byStart.descending()))
+                : matches.findByStartsAtGreaterThanEqual(now, PageRequest.of(page, size, byStart.ascending())));
+    }
+
+    private PageResponse<MatchListItem> listItems(Page<MatchEntity> found) {
+        Instant now = clock.instant();
         Map<UUID, String> stadiumNames = stadiumService.names(found.map(MatchEntity::getStadiumId).toSet());
         Map<UUID, List<SaleEntity>> salesByMatch = sales.findByMatch_IdInAndEndsAtAfter(found.map(MatchEntity::getId).toSet(), now)
                 .stream().collect(Collectors.groupingBy(s -> s.getMatch().getId()));

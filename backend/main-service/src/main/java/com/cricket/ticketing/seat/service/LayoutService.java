@@ -63,6 +63,7 @@ public class LayoutService {
     public StadiumResponse importLayout(UUID stadiumId, LayoutImportRequest req) {
         StadiumEntity stadium = stadiums.findById(stadiumId)
                 .orElseThrow(() -> NotFoundException.of("Stadium", stadiumId));
+        stadiums.lock(stadiumId);   // a match created right now would copy half a layout
         if (matchSeats.existsForStadium(stadiumId)) {
             throw new ConflictException("LAYOUT_IN_USE",
                     "Stadium " + stadiumId + " already has matches; its layout can't change");

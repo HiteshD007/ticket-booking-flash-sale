@@ -61,6 +61,21 @@ public interface BookingRepository extends JpaRepository<BookingEntity, UUID> {
             """, nativeQuery = true)
     List<UUID> lockExpiredIds(@Param("now") Instant now, @Param("limit") int limit);
 
+    boolean existsByMatchId(UUID matchId);
+    boolean existsByMatchIdAndStatusIn(UUID matchId, Collection<BookingEntity.Status> statuses);
+
+    /**
+     * Live bookings of cancelled matches. Found by asking, not by remembering a list: after a crash, or when a checkout
+     * finished just after the cancellation, they simply turn up in the next run. Uses bookings_match_live_idx.
+     */
+    @Query(value = """
+            SELECT b.id FROM matches m JOIN bookings b ON b.match_id = m.id
+            WHERE m.status = 'CANCELLED' AND b.status IN ('PENDING_PAYMENT', 'CONFIRMED')
+            LIMIT :limit
+            FOR UPDATE OF b SKIP LOCKED
+            """, nativeQuery = true)
+    List<UUID> lockLiveOfCancelledMatches(@Param("limit") int limit);
+
     @Query("""
             select new com.cricket.ticketing.booking.repository.BookedSeatRow(bs.booking.id, bs.matchSeatId)
             from BookingSeatEntity bs where bs.booking.id in :ids

@@ -19,7 +19,7 @@ export function BookingList() {
   }
   if (!data) return <Skeleton className="mt-6 h-40" />;
   if (data.items.length === 0) {
-    return <p className="mt-6 text-muted-foreground">Nothing here yet. <Link href="/" className="underline">Find a match</Link>.</p>;
+    return <p className="mt-6 text-muted-foreground">Nothing here yet. <Link href="/matches" className="underline">Find a match</Link>.</p>;
   }
   return (
     <ul className="mt-6 space-y-3">

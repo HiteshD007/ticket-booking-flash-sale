@@ -42,6 +42,11 @@ public class TopMatchesService {
                 () -> redis.opsForZSet().incrementScore(KEY, matchId.toString(), seats));
     }
 
+    /** Cancelled or deleted. */
+    public void remove(UUID matchId) {
+        TxCallbacks.afterCommit("Removing a match from the leaderboard", () -> redis.opsForZSet().remove(KEY, matchId.toString()));
+    }
+
     public List<TopMatchResponse> top(int limit) {
         Set<TypedTuple<String>> ranked;
         try {
@@ -55,7 +60,10 @@ public class TopMatchesService {
         Map<UUID, MatchEntity> byId = matches.findAllById(ranked.stream().map(t -> UUID.fromString(t.getValue())).toList())
                 .stream().collect(Collectors.toMap(MatchEntity::getId, Function.identity()));
         return ranked.stream()
-                .filter(t -> byId.containsKey(UUID.fromString(t.getValue())))
+                .filter(t -> {   // a payment that lands during a cancellation can bring it back for a moment
+                    MatchEntity m = byId.get(UUID.fromString(t.getValue()));
+                    return m != null && m.getStatus() != MatchEntity.Status.CANCELLED;
+                })
                 .map(t -> new TopMatchResponse(MatchSummary.from(byId.get(UUID.fromString(t.getValue()))), t.getScore().longValue()))
                 .toList();
     }

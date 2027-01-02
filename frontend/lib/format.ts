@@ -8,6 +8,16 @@ const dateTime = new Intl.DateTimeFormat("en-IN", {
 export const formatMoney = (n: number) => rupees.format(n);
 export const formatDateTime = (iso: string) => `${dateTime.format(new Date(iso))} IST`;
 
+const day = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+const time = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+export const formatDay = (iso: string) => day.format(new Date(iso));
+export const formatTime = (iso: string) => `${time.format(new Date(iso))} IST`;
+
+// <input type="datetime-local"> has no time zone. We always mean India, also when the admin's laptop is set to another zone.
+const IST_MS = 330 * 60_000;
+export const toIstInput = (iso: string) => new Date(new Date(iso).getTime() + IST_MS).toISOString().slice(0, 16);
+export const fromIstInput = (value: string) => new Date(`${value}:00+05:30`).toISOString();
+
 export function formatCountdown(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

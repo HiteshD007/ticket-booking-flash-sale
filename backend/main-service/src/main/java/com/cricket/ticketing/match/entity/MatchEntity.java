@@ -50,6 +50,12 @@ public class MatchEntity {
         this.startsAt = startsAt;
     }
 
+    public void update(String homeTeam, String awayTeam, Instant startsAt) {
+        this.homeTeam = homeTeam;
+        this.awayTeam = awayTeam;
+        this.startsAt = startsAt;
+    }
+
     public void cancel() { this.status = Status.CANCELLED; }
 
     public UUID getId() { return id; }

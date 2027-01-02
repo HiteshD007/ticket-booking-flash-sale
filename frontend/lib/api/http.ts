@@ -24,5 +24,7 @@ export async function send(path: string, init?: RequestInit): Promise<Response> 
   if (res.ok) return res;
   // A proxy in between can answer with HTML, so the body isn't always a ProblemDetail.
   const problem = await res.json().catch(() => null);
-  throw new ApiError(res.status, problem?.code ?? "UNKNOWN", problem?.detail ?? "Something went wrong. Please try again.");
+  // VALIDATION_FAILED lists what's wrong with each field; "Validation failed" alone helps nobody.
+  const fields = (problem?.errors as { field: string; message: string }[] | undefined)?.map((e) => `${e.field} ${e.message}`).join(", ");
+  throw new ApiError(res.status, problem?.code ?? "UNKNOWN", fields || (problem?.detail ?? "Something went wrong. Please try again."));
 }
