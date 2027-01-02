@@ -18,7 +18,8 @@ export function SessionNav() {
   }
   return (
     <>
-      {user && <span className="hidden text-sm text-white/75 md:inline">{user.name ?? user.phone}</span>}
+      {user?.role === "ADMIN" && <Link href="/admin" data-admin className="text-sm font-medium text-white/85 hover:text-white">Admin</Link>}
+      {user && user.role !== "ADMIN" && <span className="hidden text-sm text-white/75 md:inline">{user.name ?? user.phone}</span>}
       <Button variant="ghost" size="sm" className="border-white/40 text-white hover:bg-white/15 hover:text-white" onClick={() => logOut().catch((e: Error) => toast.error(e.message))}>Log out</Button>
     </>
   );

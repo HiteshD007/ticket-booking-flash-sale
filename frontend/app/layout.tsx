@@ -20,14 +20,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="flex min-h-screen flex-col antialiased">
         <Providers>
           <header className="bg-brand text-white">
-            <nav className="wrap flex h-16 items-center gap-3 sm:gap-5">
+            <nav className="group/nav wrap flex h-16 items-center gap-3 sm:gap-5">
               <Link href="/" className="mr-auto flex items-center gap-2 font-display text-xl font-bold whitespace-nowrap sm:text-2xl">
                 <svg viewBox="0 0 24 24" className="size-7" aria-hidden="true">
                   <circle cx="12" cy="12" r="11" className="fill-sale" />
                   <path d="M8 2.2c3.6 6 3.6 13.6 0 19.6M16 2.2c-3.6 6-3.6 13.6 0 19.6" fill="none" stroke="#fff" strokeWidth="1.5" strokeDasharray="2 1.6" />
                 </svg>
-                Cricket tickets
+                {/* An admin has one link more, which doesn't fit next to the name on a phone. */}
+                <span className="group-has-[[data-admin]]/nav:max-sm:sr-only">Cricket tickets</span>
               </Link>
+              <Link href="/matches" className="text-sm font-medium text-white/85 hover:text-white max-sm:hidden">Matches</Link>
               <Link href="/bookings" className="text-sm font-medium whitespace-nowrap text-white/85 hover:text-white">My bookings</Link>
               <SessionNav />
             </nav>

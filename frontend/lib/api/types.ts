@@ -43,6 +43,16 @@ export interface Layout {
   stadiumId: string; name: string; layoutVersion: number; totalCapacity: number; seatCount: number; stands: LayoutStand[];
 }
 
+export interface AdminStadium {
+  id: string; name: string; country: string; state: string | null; totalCapacity: number; layoutVersion: number; hasMatches: boolean;
+}
+export interface AdminMatch { match: MatchDetail; prices: MatchPrices; editable: boolean; deletable: boolean }
+export interface SalesStats {
+  seats: number; sold: number; blocked: number; revenue: number;
+  blocks: { standName: string; blockCode: string; seats: number; sold: number; blocked: number; revenue: number }[];
+}
+export interface AdminWaitingRoom { enabled: boolean; opensAt: string | null; maxActive: number | null }
+
 export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "EXPIRED" | "FAILED" | "CANCELLED";
 
 export interface Booking {

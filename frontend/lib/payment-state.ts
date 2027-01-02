@@ -5,7 +5,7 @@ export function paymentState(booking: Booking, payments: Payment[], returned: bo
   const latest = payments[0]?.status;
   const has = (s: Payment["status"]) => payments.some((p) => p.status === s);
   const pending = booking.status === "PENDING_PAYMENT";
-  const over = booking.status === "EXPIRED" || booking.status === "FAILED";
+  const over = booking.status !== "CONFIRMED" && !pending;
 
   const progress = !pending ? "none" as const
     : has("CAPTURED") ? "confirming" as const // paid; main-service is a moment behind
