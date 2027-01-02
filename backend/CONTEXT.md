@@ -5,7 +5,7 @@
 ## Status
 
 - **Current phase:** 13 (Kubernetes, monitoring). Steps 1 to 5 of 8 are built: metrics, traces, the apps in Kubernetes, autoscaling. Reviews of phases 10–12 are open. Build-first mode since 2026-12-23.
-- **Done:** Phases 1–12 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups, CI and rolling deployment). Razorpay is optional and postponed. Tests: messaging 10, main 125, payment 19, notification 3, auth 7, gateway 12.
+- **Done:** Phases 1–12 (schema and APIs, checkout, Redis holds, frontend, WebSocket, login and gateway, messaging and payments, rate limits and waiting room, circuit breakers, read replica and backups, CI and rolling deployment). Admin create, edit, delete and cancel (D-067 to D-069). Razorpay is optional and postponed. Tests: messaging 10, main 141, payment 19, notification 3, auth 7, gateway 12.
 - **Next step:** step 6, see "Resume here" in `../docs/notes/phase-13-kubernetes-monitoring.md` (plan, build log, concepts).
 
 ## Versions

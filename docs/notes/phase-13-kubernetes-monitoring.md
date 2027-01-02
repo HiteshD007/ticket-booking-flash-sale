@@ -197,6 +197,8 @@ Rules: D-067 (cancel = 100% refund, in the background), D-068 (booked matches ar
 
 ## ⏸ Resume here
 
+**Admin side step:** built on `admin-ui`; the user opens the pull request and merges it. Open: CI on that PR is the first full-stack run of all browser tests, including "a paid ticket for a cancelled match is refunded" and the booking tests that now start from `/matches`. If one fails, fix that first.
+
 Steps 1 to 5 are built, tested and pushed (`afadb14`). PLAN.md items the user may tick: K8s basics, health probes and resource limits, autoscaling.
 **Not tried yet:** `k8s.mjs up <commit id>` with published images. Try it with `afadb14` (full commit id) once CI has published its images.
 **Pending from Phase 12:** first deployment of published images (demo 17); GitHub ruleset (CI required for `main`).
