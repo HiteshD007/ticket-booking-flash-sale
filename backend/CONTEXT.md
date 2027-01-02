@@ -97,11 +97,17 @@ Package by feature, so a module can become a service later. Base exceptions go i
 | GET | /api/v1/stadiums/{id}/layout?v= | stand → block → row → seats (index, number, type, active); no x/y yet (Phase 5) |
 | GET | /api/v1/matches/{id}/seat-status | binary, 2 bits/seat (`SeatStatusCodec`): Postgres + live Redis holds, cached 1 s per instance |
 | WS | /api/v1/matches/{id}/seat-updates | live changes, `{"seats":{"HELD":[42]}}`; empty = heartbeat |
-| POST | /api/v1/admin/stadiums | create stadium (capacity 0) |
+| GET, POST | /api/v1/admin/stadiums | list with `hasMatches` / create stadium (capacity 0) |
+| PUT, DELETE | /api/v1/admin/stadiums/{id} | name and place (a new name bumps layoutVersion) / delete; 409 `STADIUM_IN_USE` |
 | PUT | /api/v1/admin/stadiums/{id}/layout | replace layout, assign seat_index; 409 `LAYOUT_IN_USE` once a match exists |
-| POST | /api/v1/admin/matches | create match + match_seats (one tx); 422 without a layout |
+| GET | /api/v1/admin/matches?past=&page=&size= | every status, never cached |
+| GET | /api/v1/admin/matches/{id} | `{match, prices, editable, deletable}` |
+| POST | /api/v1/admin/matches | create match + match_seats, optionally `prices` for every block (one tx); 422 without a layout; 409 `STADIUM_BUSY` |
+| PUT, DELETE | /api/v1/admin/matches/{id} | teams and time, until somebody has a live booking / delete, if never booked; 409 `MATCH_HAS_BOOKINGS` |
+| POST | /api/v1/admin/matches/{id}/cancel | cancel; BookingExpiryJob then ends and refunds its bookings (D-067) |
 | PUT | /api/v1/admin/matches/{id}/block-prices | upsert block prices |
-| POST | /api/v1/admin/matches/{id}/sales | create sale; 409 `SALE_OVERLAP` |
+| POST | /api/v1/admin/matches/{id}/sales | create sale (may overlap, D-020) |
+| PUT, DELETE | /api/v1/admin/matches/{id}/sales/{saleId} | change / delete, also while it is open |
 | PUT | /api/v1/admin/matches/{id}/refund-policy | replace tiers (needs a 0-hour tier, non-increasing %) |
 | GET | /api/v1/admin/matches/{id}/stats | seats sold and revenue, in total and per block (A5); from the replica |
 | PATCH | /api/v1/admin/matches/{id}/seats | block/unblock by seat_index (AVAILABLE ↔ BLOCKED only) |
@@ -115,7 +121,7 @@ Package by feature, so a module can become a service later. Base exceptions go i
 | GET | /api/v1/matches/{id}/waiting-room | `{enabled, opensAt}`, public, cached 2 s |
 | POST | /api/v1/waiting-rooms/{matchId}/join | → place: `state` NO_ROOM / NOT_JOINED / WAITING / ADMITTED, `ahead`, `shoppingUntil`, `pollAfterMs`. Repeating keeps the place |
 | GET | /api/v1/waiting-rooms/{matchId} | the same, without joining; keeps an admitted user's place |
-| PUT, DELETE | /api/v1/admin/matches/{id}/waiting-room | `{opensAt, maxActive}`: switch on or change (queue kept) / switch off |
+| GET, PUT, DELETE | /api/v1/admin/matches/{id}/waiting-room | settings / `{opensAt, maxActive}`: switch on or change (queue kept) / switch off |
 | GET | /api/v1/me/bookings | history, newest first |
 
 **Database busy:** 503 `DATABASE_BUSY` after 2 s without a free connection.

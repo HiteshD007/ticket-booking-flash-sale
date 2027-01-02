@@ -25,7 +25,7 @@ The order to read the code in, what to be able to explain, and which demos to sh
 | 13 Kubernetes, monitoring | steps 1–5 of 8 built | Prometheus, Grafana, Loki, Tempo (6), alerts (7), demos and CI check of the Kubernetes files (8) |
 | 14 Load testing | **not started** | k6/Gatling test, find bottlenecks, before/after numbers |
 
-**Features not built:** cancelling a paid booking with a refund (F11; the refund policy is already stored), admin pages (admin is API only), Razorpay (optional), real SMS.
+**Features not built:** cancelling a paid booking with a refund (F11; the refund policy is already stored), Razorpay (optional), real SMS.
 
 **For you:** the boxes and "Learnt" notes in [PLAN.md](PLAN.md) are all still empty. Ticking them as you read is a good self-test.
 
@@ -245,17 +245,12 @@ The first build takes several minutes, so never do it live.
 
 ### Show an open flash sale (optional)
 
-The seeded sale only opens on 1 March 2027, so until then the match shows normal prices. This opens a 30% sale for 3 hours:
+1. Log in as the admin: phone `9000000001`, code `000000`. An **Admin** link appears in the header.
+2. Open a match, press **New flash sale**, keep **Now** and press **Start sale**.
+3. Open the match as a customer: within about 20 seconds the seat map shows the lower prices.
+4. To clean up, press **End now** on the sale.
 
-```powershell
-$api = "http://localhost:8090/api/v1"; $match = "00000000-0000-0000-0000-00000000b001"; $json = "application/json"
-Invoke-RestMethod "$api/auth/otp" -Method Post -ContentType $json -Body '{"phone":"+919000000001"}'
-$admin = @{ Authorization = "Bearer " + (Invoke-RestMethod "$api/auth/login" -Method Post -ContentType $json -Body '{"phone":"+919000000001","code":"000000"}').accessToken }
-$sale = @{ name = "Interview flash sale"; startsAt = [DateTime]::UtcNow.ToString("o"); durationMinutes = 180; discountPercent = 30 } | ConvertTo-Json
-Invoke-RestMethod "$api/admin/matches/$match/sales" -Method Post -Headers $admin -ContentType $json -Body $sale
-```
-
-Reload the match after a minute (the pages are cached).
+Good to show as well: create two matches at the same time in different stadiums, or cancel a match somebody paid for and watch the refund on the booking page (D-067).
 
 ### If something goes wrong
 
